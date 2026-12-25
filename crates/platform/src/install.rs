@@ -69,7 +69,7 @@ pub fn register(exe: &Path, version: &str, size_kb: u32) -> Result<()> {
         ("DisplayIcon", exe.clone()),
         ("InstallLocation", folder),
         ("UninstallString", format!("\"{exe}\" --uninstall")),
-        ("URLInfoAbout", "https://github.com/4XW1N/rusted-bg-catalog".to_owned()),
+        ("URLInfoAbout", "https://github.com/4XW1N/rusted-bg".to_owned()),
     ];
     let key = uninstall_key();
     let set = |name: &str, kind: REG_VALUE_TYPE, bytes: *const u8, size: usize| {

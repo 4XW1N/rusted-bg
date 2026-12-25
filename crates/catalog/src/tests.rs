@@ -200,7 +200,7 @@ async fn bad_checksums_and_cancelling_leave_nothing_behind() {
 #[tokio::test]
 #[ignore = "needs the internet"]
 async fn the_public_catalog_downloads() {
-    let url = Url::parse("https://raw.githubusercontent.com/4XW1N/rusted-bg-catalog/main/catalog.json").unwrap();
+    let url = Url::parse("https://raw.githubusercontent.com/4XW1N/rusted-bg/main/catalog.json").unwrap();
     let dir = tempfile::tempdir().unwrap();
     let client = Client::new(dir.path().join("cache")).unwrap();
     let fetched = client.fetch(&url, None).await.unwrap();

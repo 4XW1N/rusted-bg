@@ -6,7 +6,7 @@ use shared::{ScaleMode, ALL_MONITORS, DEFAULT_FPS, FPS_CHOICES};
 use std::path::PathBuf;
 
 /// The catalog that Discover shows until another repository is chosen.
-pub const DEFAULT_REPO: &str = "https://github.com/4XW1N/rusted-bg-catalog";
+pub const DEFAULT_REPO: &str = "https://github.com/4XW1N/rusted-bg";
 pub const UI_SCALE_RANGE: std::ops::RangeInclusive<f32> = 0.8..=1.6;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -183,7 +183,7 @@ mod tests {
         let s = Settings::default();
         assert_eq!(s.playback.fps_limit, 30);
         let catalog = s.repo().unwrap().unwrap().catalog_url();
-        assert_eq!(catalog, "https://raw.githubusercontent.com/4XW1N/rusted-bg-catalog/main/catalog.json");
+        assert_eq!(catalog, "https://raw.githubusercontent.com/4XW1N/rusted-bg/main/catalog.json");
         assert_eq!(Settings { repo_url: String::new(), ..Default::default() }.repo(), Ok(None));
         assert!(!s.start_with_windows);
         assert_eq!(s.clone().sanitized(), s);
@@ -228,8 +228,8 @@ mod tests {
 
     #[test]
     fn repository_addresses() {
-        let r = RepoRef::parse("https://github.com/me/rusted-bg-catalog.git", "main", "catalog.json").unwrap();
-        assert_eq!(r.catalog_url(), "https://raw.githubusercontent.com/me/rusted-bg-catalog/main/catalog.json");
+        let r = RepoRef::parse("https://github.com/me/rusted-bg.git", "main", "catalog.json").unwrap();
+        assert_eq!(r.catalog_url(), "https://raw.githubusercontent.com/me/rusted-bg/main/catalog.json");
         assert!(RepoRef::parse("github.com/me/x/", "feature/a", "dir/c.json").is_ok());
         for bad in ["https://gitlab.com/a/b", "https://github.com/a", "https://tok@github.com/a/b",
                     "https://github.com/a/b/tree/main", "https://github.com.evil.com/a/b", ""] {

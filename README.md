@@ -6,11 +6,11 @@ behind the desktop icons. A native window manages them.
 - **Library** (start page): your own videos and pictures, the wallpapers you downloaded,
   six built-in procedural scenes, and your presets. Works offline.
 - **Discover**: browses and downloads wallpapers from a GitHub repository,
-  [4XW1N/rusted-bg-catalog](https://github.com/4XW1N/rusted-bg-catalog) by default.
+  [4XW1N/rusted-bg](https://github.com/4XW1N/rusted-bg) by default.
 - **Favorites**, **Editor** (colors, speed, brightness, particles, framing) and **Settings**.
 
-**[Website](https://4xw1n.github.io/rusted-bg-catalog/)** |
-**[Download for Windows](https://github.com/4XW1N/rusted-bg-catalog/releases/latest)**
+**[Website](https://4xw1n.github.io/rusted-bg/)** |
+**[Download for Windows](https://github.com/4XW1N/rusted-bg/releases/latest)**
 
 This repository holds the app's source, its website and the wallpaper catalog.
 

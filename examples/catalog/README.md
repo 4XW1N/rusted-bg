@@ -1,4 +1,4 @@
-# rusted-bg-catalog
+# Wallpaper catalog
 
 How to write an online catalog for the Discover page of Rusted BG. The live catalog uses this
 same layout at the root of this repository; this folder is a copy used by demo mode. To add a
