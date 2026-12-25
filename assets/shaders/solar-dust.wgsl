@@ -1,7 +1,7 @@
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let p = view(in.uv);
-    let source = vec2<f32>(0.72, 0.62);
+    let source = mix(vec2<f32>(0.72, 0.62), vec2<f32>(0.26, 0.56), portrait());
     let away = p - source;
     let dist = length(away);
     let angle = atan2(away.y, away.x);

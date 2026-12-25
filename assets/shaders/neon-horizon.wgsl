@@ -26,7 +26,7 @@ fn scene(p: vec2<f32>, detail: f32) -> vec3<f32> {
     c = mix(c, u.c2.rgb, smoothstep(0.52, 0.85, streak) * 0.34 * exp(-abs(h - 0.24) * 7.0));
 
     // Sun with slits that widen toward its base and sink slowly.
-    let r = 0.195;
+    let r = mix(0.195, 0.150, portrait());
     let disc = smoothstep(pixel() * 1.5, -pixel() * 1.5, to_sun - r);
     let v = (p.y - sun_pos.y) / r;
     let band = fract(v * 5.5 + u.time * 0.05);
@@ -68,7 +68,9 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         + 0.6 * (noise(vec2<f32>(p.x * z * 11.0 + 4.0, z * 58.0 + u.time * 0.4)) - 0.5);
     let spread = smoothstep(0.0, 0.30, depth);
     let q = vec2<f32>(p.x + ripple * 0.055 * (0.3 + spread), WATERLINE + depth * 0.92 + ripple * 0.10 * spread + 0.001);
-    var c = scene(q, 0.0) * vec3<f32>(0.70, 0.66, 0.76);
+    // Under a cold sun the water must not turn the reflection warm.
+    let cold = smoothstep(0.0, 0.10, u.c2.b - u.c2.r);
+    var c = scene(q, 0.0) * mix(vec3<f32>(0.70, 0.66, 0.76), vec3<f32>(0.56, 0.68, 0.80), cold);
     c = mix(c, u.c0.rgb * 0.75, smoothstep(0.02, 0.40, depth) * 0.72);
     // Glitter path under the sun.
     let path = exp(-abs(p.x) * (6.5 - 5.0 * spread)) * smoothstep(0.12, 0.42, ripple);

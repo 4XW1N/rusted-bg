@@ -25,7 +25,7 @@ fn sky(p: vec2<f32>, moon: vec2<f32>) -> vec3<f32> {
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let p = view(in.uv);
-    let moon = vec2<f32>(0.26, HORIZON + 0.17);
+    let moon = vec2<f32>(mix(0.26, 0.07, portrait()), HORIZON + 0.17);
     if (p.y > HORIZON) {
         return finish(sky(p, moon), in.uv, in.clip.xy);
     }
@@ -33,9 +33,12 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     // Cast the pixel onto a water plane one unit below the eye.
     let down = HORIZON - p.y;
     let z = 0.62 / (down + 0.004);
-    let w = vec2<f32>(p.x * z * 1.6, z * 1.6);
-    let fine = 1.0 / (1.0 + z * 0.16);
-    let e = 0.05 + z * 0.012;
+    // A phone shows a narrow strip of sea, where the nearest waves would fill the whole width.
+    let near = portrait() * smoothstep(0.04, 0.32, down);
+    let detail = mix(1.0, 2.6, portrait());
+    let w = vec2<f32>(p.x * z * 1.6, z * 1.6) * detail;
+    let fine = 1.0 / (1.0 + z * detail * 0.16);
+    let e = 0.05 + z * detail * 0.012;
     let h = swell(w, fine);
     let gx = (swell(w + vec2<f32>(e, 0.0), fine) - h) / e;
     let gz = (swell(w + vec2<f32>(0.0, e), fine) - h) / e;
@@ -55,12 +58,16 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     c = c + u.c1.rgb * 0.34 * smoothstep(1.35, 2.35, h) * flatten;
 
     // Moon glitter: facets whose slope sends the moon toward the eye.
-    let lane = (p.x - moon.x * (1.0 - down * 0.35)) / (0.055 + down * 0.42);
-    let facet = pow(clamp(0.5 + slope.y * 1.5 + 0.35 * slope.x, 0.0, 1.0), 5.0);
-    c = c + u.c3.rgb * facet * exp(-lane * lane) * (0.55 + 1.5 * fine);
+    let lane = (p.x - moon.x * (1.0 - down * 0.35)) / (0.055 + down * mix(0.42, 0.20, portrait()));
+    // Fine ripples break the light on the nearest waves into glints.
+    let ripple = noise(w * vec2<f32>(3.1, 6.3) + vec2<f32>(u.time * 0.5, -u.time * 0.7))
+        + noise(w * vec2<f32>(6.7, 13.0) - vec2<f32>(u.time * 0.6, u.time * 0.4)) - 1.25;
+    let glint = mix(1.0, smoothstep(-0.15, 0.55, ripple), near);
+    let facet = pow(clamp(0.5 + slope.y * 1.5 + 0.35 * slope.x + ripple * 0.45 * near, 0.0, 1.0), 5.0) * glint;
+    c = c + u.c3.rgb * facet * exp(-lane * lane) * (0.55 + 1.5 * fine) * (1.0 - 0.72 * near);
     // The pulse: a slow ring of light travelling through the water.
     let ring = fract(u.time * 0.035) * 26.0;
-    let away = length(w - vec2<f32>(0.6, 2.0)) + (h - 1.0) * 0.5;
+    let away = length(w / detail - vec2<f32>(0.6, 2.0)) + (h - 1.0) * 0.5;
     c = c + u.c1.rgb * 0.24 * exp(-pow((away - ring) * 0.75, 2.0)) * (1.0 - ring / 26.0);
 
     c = mix(c, u.c2.rgb * 1.05 + u.c1.rgb * 0.22, exp(-down * 38.0) * 0.75);

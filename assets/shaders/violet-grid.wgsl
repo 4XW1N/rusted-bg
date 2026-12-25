@@ -23,8 +23,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         c = c + u.c1.rgb * smoothstep(0.35, 0.85, haze) * 0.34 * exp(-h * 2.6);
 
         // Planet: a dark disc with one lit limb, partly below the horizon.
-        let centre = vec2<f32>(-0.36, HORIZON + 0.16);
-        let r = 0.185;
+        let centre = mix(vec2<f32>(-0.36, HORIZON + 0.16), vec2<f32>(-0.05, HORIZON + 0.19), portrait());
+        let r = mix(0.185, 0.125, portrait());
         let d = length(p - centre);
         let disc = smoothstep(pixel() * 1.5, -pixel() * 1.5, d - r);
         let n = (p - centre) / r;

@@ -1,0 +1,680 @@
+[
+  {
+    "block": "Params_block_0Fragment",
+    "brightness": 1.0,
+    "category": "Cinematic",
+    "density": 0.5,
+    "density_label": "Star density",
+    "description": "A cinematic synthwave sunset behind layered mountains, mirrored in still water.",
+    "name": "Neon Horizon",
+    "palettes": [
+      {
+        "colors": [
+          [
+            22,
+            12,
+            48
+          ],
+          [
+            226,
+            62,
+            112
+          ],
+          [
+            255,
+            170,
+            84
+          ],
+          [
+            48,
+            18,
+            74
+          ]
+        ],
+        "name": "Sunset"
+      },
+      {
+        "colors": [
+          [
+            10,
+            16,
+            58
+          ],
+          [
+            240,
+            70,
+            170
+          ],
+          [
+            255,
+            214,
+            120
+          ],
+          [
+            26,
+            30,
+            92
+          ]
+        ],
+        "name": "Miami"
+      },
+      {
+        "colors": [
+          [
+            24,
+            10,
+            16
+          ],
+          [
+            220,
+            74,
+            34
+          ],
+          [
+            255,
+            196,
+            96
+          ],
+          [
+            58,
+            18,
+            22
+          ]
+        ],
+        "name": "Ember"
+      },
+      {
+        "colors": [
+          [
+            6,
+            18,
+            40
+          ],
+          [
+            70,
+            150,
+            200
+          ],
+          [
+            226,
+            244,
+            255
+          ],
+          [
+            16,
+            44,
+            78
+          ]
+        ],
+        "name": "Arctic"
+      }
+    ],
+    "slug": "neon-horizon",
+    "speed": 1.0
+  },
+  {
+    "block": "Params_block_0Fragment",
+    "brightness": 1.0,
+    "category": "Nature",
+    "density": 0.5,
+    "density_label": "Star density",
+    "description": "Curtains of green and teal northern lights drifting over a quiet treeline.",
+    "name": "Aurora Drift",
+    "palettes": [
+      {
+        "colors": [
+          [
+            5,
+            11,
+            26
+          ],
+          [
+            64,
+            236,
+            152
+          ],
+          [
+            30,
+            176,
+            190
+          ],
+          [
+            78,
+            74,
+            190
+          ]
+        ],
+        "name": "Boreal"
+      },
+      {
+        "colors": [
+          [
+            14,
+            8,
+            28
+          ],
+          [
+            255,
+            112,
+            150
+          ],
+          [
+            168,
+            84,
+            214
+          ],
+          [
+            70,
+            70,
+            200
+          ]
+        ],
+        "name": "Rose"
+      },
+      {
+        "colors": [
+          [
+            4,
+            14,
+            30
+          ],
+          [
+            140,
+            236,
+            255
+          ],
+          [
+            60,
+            140,
+            240
+          ],
+          [
+            70,
+            80,
+            200
+          ]
+        ],
+        "name": "Glacier"
+      },
+      {
+        "colors": [
+          [
+            16,
+            10,
+            16
+          ],
+          [
+            255,
+            190,
+            92
+          ],
+          [
+            240,
+            100,
+            70
+          ],
+          [
+            150,
+            50,
+            110
+          ]
+        ],
+        "name": "Solar"
+      }
+    ],
+    "slug": "aurora-drift",
+    "speed": 1.0
+  },
+  {
+    "block": "Params_block_0Fragment",
+    "brightness": 1.0,
+    "category": "Abstract",
+    "density": 0.5,
+    "density_label": "Spark density",
+    "description": "Smooth folds of molten orange light rolling slowly through the dark.",
+    "name": "Ember Waves",
+    "palettes": [
+      {
+        "colors": [
+          [
+            16,
+            9,
+            11
+          ],
+          [
+            150,
+            36,
+            18
+          ],
+          [
+            250,
+            120,
+            66
+          ],
+          [
+            255,
+            208,
+            150
+          ]
+        ],
+        "name": "Ember"
+      },
+      {
+        "colors": [
+          [
+            14,
+            12,
+            12
+          ],
+          [
+            110,
+            58,
+            38
+          ],
+          [
+            214,
+            140,
+            96
+          ],
+          [
+            255,
+            226,
+            200
+          ]
+        ],
+        "name": "Copper"
+      },
+      {
+        "colors": [
+          [
+            6,
+            14,
+            20
+          ],
+          [
+            10,
+            84,
+            104
+          ],
+          [
+            50,
+            190,
+            190
+          ],
+          [
+            200,
+            255,
+            240
+          ]
+        ],
+        "name": "Lagoon"
+      },
+      {
+        "colors": [
+          [
+            14,
+            8,
+            22
+          ],
+          [
+            96,
+            28,
+            120
+          ],
+          [
+            222,
+            92,
+            190
+          ],
+          [
+            255,
+            206,
+            240
+          ]
+        ],
+        "name": "Orchid"
+      }
+    ],
+    "slug": "ember-waves",
+    "speed": 1.0
+  },
+  {
+    "block": "Params_block_0Fragment",
+    "brightness": 1.0,
+    "category": "Nature",
+    "density": 0.5,
+    "density_label": null,
+    "description": "Moonlight breaking across a deep blue swell that never quite repeats.",
+    "name": "Ocean Pulse",
+    "palettes": [
+      {
+        "colors": [
+          [
+            3,
+            14,
+            34
+          ],
+          [
+            14,
+            84,
+            140
+          ],
+          [
+            22,
+            56,
+            104
+          ],
+          [
+            214,
+            234,
+            255
+          ]
+        ],
+        "name": "Midnight"
+      },
+      {
+        "colors": [
+          [
+            2,
+            30,
+            44
+          ],
+          [
+            10,
+            140,
+            150
+          ],
+          [
+            40,
+            110,
+            140
+          ],
+          [
+            255,
+            244,
+            214
+          ]
+        ],
+        "name": "Tropic"
+      },
+      {
+        "colors": [
+          [
+            18,
+            14,
+            40
+          ],
+          [
+            96,
+            60,
+            130
+          ],
+          [
+            160,
+            84,
+            110
+          ],
+          [
+            255,
+            206,
+            160
+          ]
+        ],
+        "name": "Dusk"
+      },
+      {
+        "colors": [
+          [
+            12,
+            15,
+            20
+          ],
+          [
+            60,
+            74,
+            90
+          ],
+          [
+            70,
+            80,
+            94
+          ],
+          [
+            236,
+            240,
+            244
+          ]
+        ],
+        "name": "Slate"
+      }
+    ],
+    "slug": "ocean-pulse",
+    "speed": 1.0
+  },
+  {
+    "block": "Params_block_0Fragment",
+    "brightness": 1.0,
+    "category": "Technology",
+    "density": 0.5,
+    "density_label": "Star density",
+    "description": "An endless perspective grid gliding toward a glowing purple horizon.",
+    "name": "Violet Grid",
+    "palettes": [
+      {
+        "colors": [
+          [
+            9,
+            6,
+            24
+          ],
+          [
+            140,
+            60,
+            230
+          ],
+          [
+            190,
+            110,
+            255
+          ],
+          [
+            96,
+            60,
+            190
+          ]
+        ],
+        "name": "Violet"
+      },
+      {
+        "colors": [
+          [
+            3,
+            9,
+            18
+          ],
+          [
+            20,
+            130,
+            210
+          ],
+          [
+            90,
+            220,
+            255
+          ],
+          [
+            30,
+            80,
+            140
+          ]
+        ],
+        "name": "Tron"
+      },
+      {
+        "colors": [
+          [
+            16,
+            6,
+            10
+          ],
+          [
+            230,
+            70,
+            50
+          ],
+          [
+            255,
+            150,
+            90
+          ],
+          [
+            150,
+            40,
+            50
+          ]
+        ],
+        "name": "Heat"
+      },
+      {
+        "colors": [
+          [
+            3,
+            12,
+            9
+          ],
+          [
+            20,
+            150,
+            90
+          ],
+          [
+            110,
+            255,
+            170
+          ],
+          [
+            20,
+            90,
+            70
+          ]
+        ],
+        "name": "Matrix"
+      }
+    ],
+    "slug": "violet-grid",
+    "speed": 1.0
+  },
+  {
+    "block": "Params_block_0Fragment",
+    "brightness": 1.0,
+    "category": "Minimal",
+    "density": 0.5,
+    "density_label": "Particle density",
+    "description": "Warm light falling through slow, floating dust.",
+    "name": "Solar Dust",
+    "palettes": [
+      {
+        "colors": [
+          [
+            18,
+            12,
+            13
+          ],
+          [
+            122,
+            54,
+            28
+          ],
+          [
+            255,
+            178,
+            98
+          ],
+          [
+            255,
+            222,
+            176
+          ]
+        ],
+        "name": "Amber"
+      },
+      {
+        "colors": [
+          [
+            18,
+            11,
+            16
+          ],
+          [
+            120,
+            40,
+            60
+          ],
+          [
+            255,
+            150,
+            140
+          ],
+          [
+            255,
+            214,
+            206
+          ]
+        ],
+        "name": "Rosewood"
+      },
+      {
+        "colors": [
+          [
+            14,
+            18,
+            26
+          ],
+          [
+            60,
+            90,
+            126
+          ],
+          [
+            220,
+            234,
+            250
+          ],
+          [
+            255,
+            255,
+            255
+          ]
+        ],
+        "name": "Daylight"
+      },
+      {
+        "colors": [
+          [
+            10,
+            15,
+            12
+          ],
+          [
+            54,
+            88,
+            50
+          ],
+          [
+            204,
+            226,
+            130
+          ],
+          [
+            240,
+            250,
+            206
+          ]
+        ],
+        "name": "Moss"
+      }
+    ],
+    "slug": "solar-dust",
+    "speed": 1.0
+  }
+]

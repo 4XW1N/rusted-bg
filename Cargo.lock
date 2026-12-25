@@ -2652,6 +2652,7 @@ dependencies = [
  "image",
  "log",
  "media",
+ "naga",
  "pollster 0.4.0",
  "serde_json",
  "sha2",

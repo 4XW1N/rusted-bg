@@ -38,6 +38,12 @@ fn view(uv: vec2<f32>) -> vec2<f32> {
     return p / u.scale - vec2<f32>(u.offset.x, u.offset.y);
 }
 
+// 0 on wide and square screens, 1 on phones held upright. Scenes use it to bring what sits
+// at the sides into a narrow frame.
+fn portrait() -> f32 {
+    return 1.0 - smoothstep(0.6, 0.95, u.resolution.x / u.resolution.y);
+}
+
 // Size of one output pixel in view() units, for resolution-independent antialiasing.
 fn pixel() -> f32 {
     return 1.0 / (u.resolution.y * u.scale);
