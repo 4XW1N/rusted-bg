@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "wallpapers": [
+    {
+      "author": "Rusted BG",
+      "category": "Cinematic",
+      "description": "A cinematic synthwave sunset behind layered mountains, mirrored in still water.",
+      "duration_seconds": 8,
+      "featured": true,
+      "id": "neon-horizon",
+      "preview_url": "previews/neon-horizon.mp4",
+      "resolution": "1920x1080",
+      "sha256": "f14e7ea0d79a228d911fd6d866c2c5896a37234c220bfdef71bf23dbaa2dc578",
+      "size_bytes": 4306051,
+      "tags": [
+        "synthwave",
+        "sunset",
+        "mountains"
+      ],
+      "thumbnail_url": "thumbnails/neon-horizon.webp",
+      "title": "Neon Horizon",
+      "video_url": "wallpapers/neon-horizon.mp4"
+    },
+    {
+      "author": "Rusted BG",
+      "category": "Nature",
+      "description": "Curtains of green and teal northern lights drifting over a quiet treeline.",
+      "duration_seconds": 8,
+      "featured": true,
+      "id": "rose-aurora",
+      "preview_url": "previews/rose-aurora.mp4",
+      "resolution": "1920x1080",
+      "sha256": "2936fb23b161b6a2aa593a8e6a3362f1330da6f7e20e1b549761e3cd0678610f",
+      "size_bytes": 3947092,
+      "tags": [
+        "aurora",
+        "night",
+        "forest"
+      ],
+      "thumbnail_url": "thumbnails/rose-aurora.webp",
+      "title": "Rose Aurora",
+      "video_url": "wallpapers/rose-aurora.mp4"
+    },
+    {
+      "author": "Rusted BG",
+      "category": "Abstract",
+      "description": "Smooth folds of molten orange light rolling slowly through the dark.",
+      "duration_seconds": 8,
+      "featured": false,
+      "id": "lagoon-silk",
+      "preview_url": "previews/lagoon-silk.mp4",
+      "resolution": "1920x1080",
+      "sha256": "17673c523286d8cddf31d1ef74b5f5717576185decce5b0ab9187ebe166551b1",
+      "size_bytes": 4292303,
+      "tags": [
+        "waves",
+        "teal",
+        "calm"
+      ],
+      "thumbnail_url": "thumbnails/lagoon-silk.webp",
+      "title": "Lagoon Silk",
+      "video_url": "wallpapers/lagoon-silk.mp4"
+    },
+    {
+      "author": "Rusted BG",
+      "category": "Nature",
+      "description": "Moonlight breaking across a deep blue swell that never quite repeats.",
+      "duration_seconds": 8,
+      "featured": true,
+      "id": "dusk-tide",
+      "preview_url": "previews/dusk-tide.mp4",
+      "resolution": "1920x1080",
+      "sha256": "4257db5b402de6d8e49810630f13776c85473046b3353bdd92e95a2e8a230e81",
+      "size_bytes": 4241553,
+      "tags": [
+        "ocean",
+        "moon",
+        "dusk"
+      ],
+      "thumbnail_url": "thumbnails/dusk-tide.webp",
+      "title": "Dusk Tide",
+      "video_url": "wallpapers/dusk-tide.mp4"
+    },
+    {
+      "author": "Rusted BG",
+      "category": "Technology",
+      "description": "An endless perspective grid gliding toward a glowing purple horizon.",
+      "duration_seconds": 8,
+      "featured": false,
+      "id": "signal-grid",
+      "preview_url": "previews/signal-grid.mp4",
+      "resolution": "1920x1080",
+      "sha256": "b1f70bd2802a6ea6091091201317bde2a030861a45964ffc39002af6c425f221",
+      "size_bytes": 4481195,
+      "tags": [
+        "grid",
+        "retro",
+        "cyan"
+      ],
+      "thumbnail_url": "thumbnails/signal-grid.webp",
+      "title": "Signal Grid",
+      "video_url": "wallpapers/signal-grid.mp4"
+    },
+    {
+      "author": "Rusted BG",
+      "category": "Minimal",
+      "description": "Warm light falling through slow, floating dust.",
+      "duration_seconds": 8,
+      "featured": false,
+      "id": "daylight-dust",
+      "preview_url": "previews/daylight-dust.mp4",
+      "resolution": "1920x1080",
+      "sha256": "45327ccab9b15ef2c77f83b3e151186e3bdfa1d99fe00c070381eb7abc2e54b1",
+      "size_bytes": 3028621,
+      "tags": [
+        "light",
+        "particles",
+        "quiet"
+      ],
+      "thumbnail_url": "thumbnails/daylight-dust.webp",
+      "title": "Daylight Dust",
+      "video_url": "wallpapers/daylight-dust.mp4"
+    }
+  ]
+}

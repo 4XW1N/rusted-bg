@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Rusted BG wallpaper catalog",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "wallpapers"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "wallpapers": {
+      "type": "array",
+      "maxItems": 5000,
+      "items": {
+        "$ref": "#/$defs/wallpaper"
+      }
+    }
+  },
+  "$defs": {
+    "wallpaper": {
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "video_url"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,80}$",
+          "description": "Unique and permanent."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "author": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 40,
+          "examples": [
+            "Cinematic",
+            "Nature",
+            "Anime",
+            "Abstract",
+            "Space",
+            "Gaming",
+            "Minimal",
+            "Technology"
+          ]
+        },
+        "tags": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 40
+          }
+        },
+        "thumbnail_url": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Full https address, path relative to catalog.json, or github-release:TAG/FILE."
+        },
+        "preview_url": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Full https address, path relative to catalog.json, or github-release:TAG/FILE."
+        },
+        "video_url": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Full https address, path relative to catalog.json, or github-release:TAG/FILE."
+        },
+        "resolution": {
+          "type": "string",
+          "pattern": "^[0-9]+x[0-9]+$"
+        },
+        "duration_seconds": {
+          "type": "number",
+          "minimum": 0
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-fA-F]{64}$"
+        },
+        "featured": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}
