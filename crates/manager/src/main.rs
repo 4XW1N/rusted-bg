@@ -9,6 +9,7 @@ mod jobs;
 mod link;
 mod pages;
 mod preview;
+mod setup;
 mod theme;
 mod thumbs;
 mod widgets;
@@ -17,12 +18,14 @@ use eframe::egui_wgpu::{wgpu, WgpuConfiguration, WgpuSetup, WgpuSetupCreateNew};
 use std::path::PathBuf;
 
 /// Command line: `--demo`, `--page NAME`, and `--capture FILE` (saves a picture of the
-/// window after a few seconds and exits; used for documentation).
+/// window after a few seconds and exits; used for documentation). `--setup` and `--uninstall`
+/// open those screens, and `--portable` runs the app without offering to install it.
 #[derive(Default)]
 pub struct Options {
     pub demo: bool,
     pub page: Option<String>,
     pub capture: Option<PathBuf>,
+    setup: Option<setup::Mode>,
 }
 
 fn options() -> Options {
@@ -33,6 +36,9 @@ fn options() -> Options {
             "--demo" => options.demo = true,
             "--page" => options.page = args.next(),
             "--capture" => options.capture = args.next().map(PathBuf::from),
+            "--setup" => options.setup = Some(setup::Mode::Install),
+            "--uninstall" => options.setup = Some(setup::Mode::Uninstall),
+            "--portable" => {}
             other => eprintln!("unknown option {other}"),
         }
     }
@@ -45,16 +51,43 @@ fn fail(text: &str) {
 }
 
 fn main() {
-    let options = options();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| renderer::FLAGS.contains(&a.as_str())) {
+        if let Err(e) = renderer::run(&args) {
+            eprintln!("{e:#}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    let mut options = options();
+    // A downloaded copy that is simply opened offers to install itself.
+    if args.is_empty() && !cfg!(debug_assertions) && !setup::is_installed_copy() {
+        options.setup = Some(setup::Mode::Install);
+    }
     let paths = match if options.demo { demo::paths() } else { storage::Paths::system() } {
         Ok(paths) => paths,
         Err(e) => return fail(&format!("Rusted BG cannot open its storage folder.\n\n{e:#}")),
     };
     platform::logging::init(&paths.data.join("manager.log"));
+    if let Some(mode) = options.setup {
+        let Some(_instance) = platform::SingleInstance::acquire("rusted-bg-setup") else {
+            return fail("Rusted BG setup is already open.");
+        };
+        let (title, size) = (if mode == setup::Mode::Install { "Rusted BG setup" } else { "Remove Rusted BG" }, setup::SIZE);
+        // `with_maximize_button(false)` keeps the event loop spinning; chrome.rs blocks maximizing instead.
+        let viewport = egui::ViewportBuilder::default().with_inner_size([size.0, size.1]).with_resizable(false);
+        return open(title, viewport, Box::new(move |cc| Ok(Box::new(setup::Setup::new(cc, mode)?))));
+    }
     let name = if options.demo { "rusted-bg-manager-demo" } else { "rusted-bg-manager" };
     let Some(_instance) = platform::SingleInstance::acquire(name) else {
         return fail("Rusted BG is already open.");
     };
+    let viewport = egui::ViewportBuilder::default().with_inner_size([1280.0, 800.0]).with_min_inner_size([880.0, 560.0]).with_drag_and_drop(true);
+    open("Rusted BG", viewport, Box::new(move |cc| Ok(Box::new(app::App::new(cc, paths, options)?))));
+}
+
+/// Opens a window that draws with the low-power graphics processor and little memory.
+fn open(title: &str, viewport: egui::ViewportBuilder, app: eframe::AppCreator<'_>) {
     let mut create = WgpuSetupCreateNew::without_display_handle();
     create.instance_descriptor.backends = wgpu::Backends::DX12;
     create.power_preference = wgpu::PowerPreference::LowPower;
@@ -63,19 +96,13 @@ fn main() {
     create.device_descriptor =
         std::sync::Arc::new(move |adapter| wgpu::DeviceDescriptor { memory_hints: wgpu::MemoryHints::MemoryUsage, ..defaults(adapter) });
     let native = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("Rusted BG")
-            .with_inner_size([1280.0, 800.0])
-            .with_min_inner_size([880.0, 560.0])
-            .with_icon(app::window_icon())
-            .with_drag_and_drop(true),
+        viewport: viewport.with_title(title).with_icon(app::window_icon()),
         renderer: eframe::Renderer::Wgpu,
         wgpu_options: WgpuConfiguration { wgpu_setup: WgpuSetup::CreateNew(create), ..Default::default() },
         persist_window: false,
         ..Default::default()
     };
-    let result = eframe::run_native("Rusted BG", native, Box::new(move |cc| Ok(Box::new(app::App::new(cc, paths, options)?))));
-    if let Err(e) = result {
+    if let Err(e) = eframe::run_native(title, native, app) {
         fail(&format!("Rusted BG cannot open its window. A graphics driver with DirectX 12 support is needed.\n\n{e}"));
     }
 }

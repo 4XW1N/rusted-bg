@@ -10,6 +10,14 @@ use std::path::PathBuf;
 
 pub use shaders::{ProcParams, ShaderId, ShaderSpec};
 
+/// `RUSTED_BG_PROFILE` keeps a test copy apart from the installed app: it is added to the
+/// name of everything that is shared between processes or registered with Windows.
+pub fn profile_suffix() -> String {
+    let name = std::env::var("RUSTED_BG_PROFILE").unwrap_or_default();
+    let name: String = name.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    if name.is_empty() { name } else { format!("-{name}") }
+}
+
 pub const APP_NAME: &str = "Rusted BG";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -109,19 +117,22 @@ impl Placement {
 #[serde(rename_all = "snake_case")]
 pub enum PausePolicy {
     Never,
+    /// Plays only while the desktop itself is in use.
     #[default]
+    AnyApp,
     Fullscreen,
     Maximized,
     AnyFullscreen,
 }
 
 impl PausePolicy {
-    pub const ALL: [PausePolicy; 4] =
-        [Self::Fullscreen, Self::Maximized, Self::AnyFullscreen, Self::Never];
+    pub const ALL: [PausePolicy; 5] =
+        [Self::AnyApp, Self::Fullscreen, Self::Maximized, Self::AnyFullscreen, Self::Never];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Never => "Never pause",
+            Self::AnyApp => "Whenever an app is in use",
             Self::Fullscreen => "Fullscreen app on this monitor",
             Self::Maximized => "Fullscreen or maximized app",
             Self::AnyFullscreen => "Fullscreen app on any monitor",

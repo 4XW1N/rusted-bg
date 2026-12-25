@@ -1,6 +1,6 @@
 //! Draws wallpapers behind the desktop icons. Runs without a window of its own and is
-//! controlled by the manager over a named pipe.
-#![cfg_attr(not(test), windows_subsystem = "windows")]
+//! controlled by the manager over a named pipe. It is part of `rusted-bg.exe` but always
+//! runs as a process of its own, so a crash here never takes the window down.
 
 mod coverage;
 mod desktop;
@@ -14,9 +14,11 @@ use std::io::{BufRead, BufReader, Write};
 use std::time::Instant;
 use storage::{Paths, Session, Settings};
 
-fn main() -> Result<()> {
+/// Options that make `rusted-bg.exe` act as the renderer instead of opening the window.
+pub const FLAGS: [&str; 4] = ["--renderer", "--restore", "--status", "--stop"];
+
+pub fn run(args: &[String]) -> Result<()> {
     let start = Instant::now();
-    let args: Vec<String> = std::env::args().skip(1).collect();
     let has = |flag: &str| args.iter().any(|a| a == flag);
     if has("--status") {
         println!("{}", serde_json::to_string_pretty(&ask(&Request::GetStatus)?)?);
@@ -51,8 +53,8 @@ fn main() -> Result<()> {
     result
 }
 
-/// One request to the running renderer, for the command line.
-fn ask(request: &Request) -> Result<Response> {
+/// One request to the running renderer.
+pub fn ask(request: &Request) -> Result<Response> {
     let mut pipe = std::fs::OpenOptions::new().read(true).write(true).open(pipe_name())?;
     writeln!(pipe, "{}", serde_json::to_string(request)?)?;
     let mut line = String::new();

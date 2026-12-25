@@ -9,12 +9,13 @@ fn ridge(x: f32, seed: f32, freq: f32) -> f32 {
 
 fn scene(p: vec2<f32>, detail: f32) -> vec3<f32> {
     let h = p.y - WATERLINE;
-    let sun_pos = vec2<f32>(0.0, 0.075);
+    // c3.w is how far the sun has risen: always 1 for wallpapers, animated by the setup.
+    let sun_pos = vec2<f32>(0.0, 0.075 - (1.0 - u.c3.w) * 0.42);
     let to_sun = length(p - sun_pos);
 
     // Sky: night colour falling into a wide band of horizon glow.
     var c = mix(u.c1.rgb, u.c0.rgb, smoothstep(-0.04, 0.52, h));
-    c = mix(c, u.c2.rgb, 0.62 * exp(-max(h, 0.0) * 9.0));
+    c = mix(c, u.c2.rgb, 0.62 * mix(0.4, 1.0, u.c3.w) * exp(-max(h, 0.0) * 9.0));
     c = c + u.c1.rgb * 0.50 * exp(-to_sun * 3.4);
     let star_fade = smoothstep(0.22, 0.6, h) * detail;
     if (star_fade > 0.0) {
@@ -71,7 +72,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     c = mix(c, u.c0.rgb * 0.75, smoothstep(0.02, 0.40, depth) * 0.72);
     // Glitter path under the sun.
     let path = exp(-abs(p.x) * (6.5 - 5.0 * spread)) * smoothstep(0.12, 0.42, ripple);
-    c = c + u.c2.rgb * path * 0.55 * (1.0 - spread * 0.55);
+    c = c + u.c2.rgb * path * 0.55 * u.c3.w * (1.0 - spread * 0.55);
     c = c + u.c2.rgb * 0.30 * exp(-depth * 170.0);
     return finish(c, in.uv, in.clip.xy);
 }

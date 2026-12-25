@@ -13,7 +13,7 @@ const VALUE: &str = "RustedBG";
 /// Registers `exe args` to run at sign-in, or removes the registration.
 pub fn set(command: Option<(&Path, &str)>) -> Result<()> {
     let key = wide(RUN_KEY);
-    let value = wide(VALUE);
+    let value = wide(format!("{VALUE}{}", shared::profile_suffix()));
     match command {
         Some((exe, args)) => {
             let text = wide(format!("\"{}\" {args}", exe.display()));
@@ -46,7 +46,7 @@ pub fn set(command: Option<(&Path, &str)>) -> Result<()> {
 
 pub fn is_enabled() -> bool {
     let key = wide(RUN_KEY);
-    let value = wide(VALUE);
+    let value = wide(format!("{VALUE}{}", shared::profile_suffix()));
     // SAFETY: strings are NUL-terminated; no output buffers are requested.
     unsafe {
         RegGetValueW(

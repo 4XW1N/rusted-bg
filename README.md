@@ -16,8 +16,15 @@ This repository holds the app's source, its website and the wallpaper catalog.
 
 ## Install
 
-Download the zip from the latest release, unzip it, keep both programs in the same folder and
-open `rusted-bg.exe`. The programs are not code-signed, so Windows may show a warning.
+Download `rusted-bg.exe` from the latest release and open it. The file is both the app and its
+setup: the first time, it offers to install itself for your Windows account, without
+administrator rights, or to run without installing. It is not code-signed, so Windows may show
+a warning.
+
+Setup copies the app to `%LOCALAPPDATA%\Programs\Rusted BG` and adds a Start menu shortcut. A
+desktop shortcut and Start with Windows are optional. To update, open a newer `rusted-bg.exe`.
+To remove it, use Installed apps in Windows Settings; your library and settings are kept unless
+you choose to delete them.
 
 ## Build from source
 
@@ -32,18 +39,20 @@ cargo build --release
 & "$env:CARGO_TARGET_DIR\release\rusted-bg.exe"
 ```
 
-`rusted-bg.exe` and `rusted-bg-renderer.exe` must stay in the same folder. Closing the window
-leaves the wallpaper running. To stop it, use the monitor menu in the app or run
-`rusted-bg-renderer --stop`.
+A release build shows the setup when it is opened from outside the install folder; add
+`--portable` to skip it. Closing the window leaves the wallpaper running. To stop it, use
+Settings in the app or run `rusted-bg --stop`.
 
 | Command | What it does |
 |---|---|
 | `rusted-bg --demo` | Try the interface with temporary storage and a local catalog. Never touches the desktop; marked with a DEMO badge. |
 | `rusted-bg --page NAME` | Opens `library`, `discover`, `favorites`, `editor` or `settings`. |
 | `rusted-bg --capture FILE` | Saves a picture of the window and exits. |
-| `rusted-bg-renderer --status` | Prints playback state and measurements as JSON. |
-| `rusted-bg-renderer --restore` | Starts the last wallpaper; used by "Start with Windows". |
-| `rusted-bg-renderer --stop` | Stops cleanly and restores the Windows wallpaper. |
+| `rusted-bg --portable` | Opens the app without the setup. |
+| `rusted-bg --setup`, `--uninstall` | Opens the setup or the removal window. |
+| `rusted-bg --status` | Prints playback state and measurements as JSON. |
+| `rusted-bg --restore` | Starts the last wallpaper; used by "Start with Windows". |
+| `rusted-bg --stop` | Stops cleanly and restores the Windows wallpaper. |
 
 Shortcuts: Ctrl+1 to Ctrl+5 change page, Ctrl+F searches, Ctrl+I imports, F5 refreshes the
 catalog, Escape closes.
@@ -60,18 +69,18 @@ app uses can be changed under Settings.
 
 | Path | Contents |
 |---|---|
-| `crates/manager` | The window (egui, eframe, wgpu) |
-| `crates/renderer` | Separate wallpaper process |
+| `crates/manager` | The program: the window (egui, eframe, wgpu) and the setup |
+| `crates/renderer` | The wallpaper process, built into the same program |
 | `crates/media` | Video playback, thumbnails, picture loading, MP4 writing |
 | `crates/procedural` | GPU engine for the shaders in `assets/shaders` |
 | `crates/catalog` | Catalog parsing, cache, resumable downloads |
 | `crates/storage` | Settings, library, managed files |
-| `crates/platform` | Monitors, power, autostart, process metrics, logging |
-| `crates/shared` | Types and the messages between the two programs |
+| `crates/platform` | Monitors, power, autostart, shortcuts, process metrics, logging |
+| `crates/shared` | Types and the messages between the two processes |
 | `catalog.json`, `thumbnails`, `previews`, `wallpapers` | The live catalog |
 | `examples/catalog` | A copy of the catalog for demo mode, with the guide and JSON schema |
 | `index.html`, `site` | The website |
-| `build-release.ps1`, `third-party-licenses.py` | Release zip and third-party licence list |
+| `build-release.ps1`, `third-party-licenses.py` | Release program and third-party licence list |
 
 Settings and the library are in `%APPDATA%\RustedBG`; wallpapers, caches and logs are in
 `%LOCALAPPDATA%\RustedBG`.
@@ -89,8 +98,15 @@ the classic and the Windows 11 24H2 desktop structure, and attaches again when E
 restarts or monitors change. This structure is not a documented Windows interface, so a
 future update may need changes in `crates/renderer/src/desktop.rs`.
 
-**Two processes** talk over a named pipe limited to this computer. If the renderer crashes,
-the window stays usable, restarts it once and then offers a button.
+**One file, two processes.** The app starts itself a second time as the wallpaper renderer.
+They talk over a named pipe limited to this computer. If the renderer crashes, the window
+stays usable, restarts it once and then offers a button.
+
+**Pausing.** The wallpaper plays while you are on the desktop. As soon as another app is in use,
+video decoding and drawing stop on every monitor and the last frame stays. "Pause for other
+apps" in Settings offers looser rules, such as pausing only for fullscreen apps. A shader
+wallpaper that starts behind another app first draws 240 still frames (8 s at 30 FPS), because
+an AMD driver thread otherwise keeps a processor core busy.
 
 **Catalogs are data only.** Addresses must be HTTPS, files are size-limited, checked against
 their SHA-256 and recognised by content before they are added. No tokens are stored.
@@ -120,3 +136,7 @@ The window uses 220 MB and 0.04 % CPU while idle.
 Not tested on real hardware: several monitors, monitor or DPI changes, restarting Explorer,
 running on battery, dedicated graphics cards, and the effect on games.
 
+## Licence
+
+[MIT](LICENSE). The program also contains open source software by others; their licences are in
+[THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt) and under Settings in the app.

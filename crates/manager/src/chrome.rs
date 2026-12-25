@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::ScreenToClient;
-use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
+use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow, GetSystemMetricsForDpi};
 use windows::Win32::UI::Input::KeyboardAndMouse::{TrackMouseEvent, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -53,15 +53,21 @@ pub fn install(hwnd: isize, ctx: &egui::Context, size: (f32, f32)) {
             return;
         }
         let scale = GetDpiForWindow(hwnd) as f32 / 96.0;
-        let border = GetSystemMetricsForDpi(SM_CXSIZEFRAME, GetDpiForWindow(hwnd)) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, GetDpiForWindow(hwnd));
+        let mut frame = RECT::default();
+        let _ = AdjustWindowRectExForDpi(&mut frame, WINDOW_STYLE(GetWindowLongPtrW(hwnd, GWL_STYLE) as u32), false, WINDOW_EX_STYLE(GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32), GetDpiForWindow(hwnd));
         let mut work = RECT::default();
         let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut work as *mut _ as *mut _), Default::default());
         let (work_width, work_height) = (work.right - work.left, work.bottom - work.top);
-        let width = ((size.0 * scale) as i32 + 2 * border).min(work_width);
-        let height = ((size.1 * scale) as i32 + border).min(work_height);
+        let width = ((size.0 * scale) as i32 + frame.right - frame.left).min(work_width);
+        let height = ((size.1 * scale) as i32 + frame.bottom).min(work_height);
         let (x, y) = (work.left + (work_width - width) / 2, work.top + (work_height - height) / 2);
         let _ = SetWindowPos(hwnd, None, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
     }
+}
+
+fn resizable(hwnd: HWND) -> bool {
+    // SAFETY: style query on a live window.
+    unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) as u32 & WS_THICKFRAME.0 != 0 }
 }
 
 unsafe fn frame_thickness(hwnd: HWND) -> i32 {
@@ -91,7 +97,7 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
                 }
                 let mut point = POINT { x: lparam.0 as i16 as i32, y: (lparam.0 >> 16) as i16 as i32 };
                 let _ = ScreenToClient(hwnd, &mut point);
-                if point.y < frame_thickness(hwnd) / 2 + 1 && !IsZoomed(hwnd).as_bool() {
+                if point.y < frame_thickness(hwnd) / 2 + 1 && !IsZoomed(hwnd).as_bool() && resizable(hwnd) {
                     return LRESULT(HTTOP as isize);
                 }
                 let r = *REGIONS.lock().unwrap();
@@ -106,6 +112,8 @@ unsafe extern "system" fn proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam:
                 };
                 return LRESULT(hit as isize);
             }
+            // Double-clicking the title bar must not maximize a window of fixed size.
+            WM_SYSCOMMAND if wparam.0 as u32 & 0xFFF0 == SC_MAXIMIZE && !resizable(hwnd) => return LRESULT(0),
             WM_NCMOUSEMOVE => {
                 hover_maximize(wparam.0 as u32 == HTMAXBUTTON);
                 let mut track = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE | TME_NONCLIENT, hwndTrack: hwnd, dwHoverTime: 0 };

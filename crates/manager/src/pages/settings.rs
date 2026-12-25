@@ -28,6 +28,13 @@ impl App {
             self.interface_settings(ui);
             let text = format!("Rusted BG {}. Settings are kept in {}", shared::APP_VERSION, self.paths.config.display());
             widgets::label(ui, text, meta(), MUTED);
+            if widgets::button(ui, None, "Licences", Kind::Secondary).clicked() {
+                let file = self.paths.data.join("LICENSES.txt");
+                let opened = std::fs::write(&file, crate::setup::licenses()).map_err(anyhow::Error::from).and_then(|()| platform::install::open_file(&file));
+                if let Err(e) = opened {
+                    self.toast_error(ui.ctx(), format!("The licences could not be opened: {e:#}"));
+                }
+            }
         });
     }
 
@@ -65,7 +72,7 @@ impl App {
                 changed |= widgets::dropdown(ui, "Frame rate limit", &mut self.settings.playback.fps_limit, &options, 160.0);
             });
             let policies = named(PausePolicy::ALL, |p| p.label());
-            row(ui, "Pause for other apps", "Frees the graphics processor for games and films.", |ui| {
+            row(ui, "Pause for other apps", "The wallpaper stops so it cannot slow your apps, and continues on the desktop.", |ui| {
                 changed |= widgets::dropdown(ui, "Pause for other apps", &mut self.settings.playback.pause_policy, &policies, 260.0);
             });
             if self.monitors.len() > 1 {

@@ -91,6 +91,24 @@ pub fn icon_button_at(ui: &Ui, icon: Icon, name: &str, tint: Color32, rect: Rect
     tooltip(response.on_hover_cursor(CursorIcon::PointingHand), name)
 }
 
+pub const CAPTION_BUTTON: f32 = 46.0;
+
+/// A window button in the title bar `bar`, counted from the right edge starting at 1.
+pub fn caption_button(ui: &Ui, bar: Rect, index: f32, icon: Icon, name: &str, danger: bool, forced: bool) -> bool {
+    let area = Rect::from_min_size(pos2(bar.right() - CAPTION_BUTTON * index, bar.top()), vec2(CAPTION_BUTTON, bar.height()));
+    let response = ui.interact(area, Id::unique(("window", name)), Sense::click());
+    describe(&response, true, Role::Button, name);
+    let hot = response.hovered() || forced;
+    if hot {
+        ui.painter().rect_filled(area, 0, if danger { Color32::from_rgb(0xC4, 0x3B, 0x3B) } else { HOVER });
+    }
+    if response.has_focus() {
+        ui.painter().rect_stroke(area.shrink(2.0), 4, Stroke::new(2.0, ACCENT_HOVER), StrokeKind::Inside);
+    }
+    icons::paint(ui, icon, area, 15.0, if hot { TEXT } else { MUTED });
+    response.clicked()
+}
+
 pub fn chip(ui: &mut Ui, text: &str, selected: bool) -> Response {
     let galley = ui.painter().layout_no_wrap(text.to_owned(), if selected { strong() } else { body() }, Color32::PLACEHOLDER);
     let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x + 28.0, 32.0), Sense::click());

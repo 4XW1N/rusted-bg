@@ -126,12 +126,14 @@ pub struct ShaderPreview {
     instances: HashMap<ShaderId, Arc<ProcInstance>>,
     time: f32,
     last: Option<Instant>,
+    /// How far the sun of Neon Horizon has risen; see `Engine::update_staged`.
+    pub stage: f32,
 }
 
 impl ShaderPreview {
     pub fn new(state: &egui_wgpu::RenderState) -> Self {
         let engine = Arc::new(Engine::new(state.device.clone(), state.queue.clone(), state.target_format));
-        Self { engine, instances: HashMap::new(), time: 8.0, last: None }
+        Self { engine, instances: HashMap::new(), time: 8.0, last: None, stage: 1.0 }
     }
 
     pub fn show(&mut self, ui: &Ui, rect: Rect, shader: ShaderId, params: &ProcParams, moving: bool) {
@@ -148,6 +150,7 @@ impl ShaderPreview {
         let paint = ShaderPaint {
             engine: self.engine.clone(),
             instance,
+            stage: self.stage,
             params: params.clone(),
             time: self.time,
             size: ((rect.width() * scale) as u32, (rect.height() * scale) as u32),
@@ -157,6 +160,7 @@ impl ShaderPreview {
 }
 
 struct ShaderPaint {
+    stage: f32,
     engine: Arc<Engine>,
     instance: Arc<ProcInstance>,
     params: ProcParams,
@@ -166,7 +170,7 @@ struct ShaderPaint {
 
 impl CallbackTrait for ShaderPaint {
     fn prepare(&self, _: &wgpu::Device, _: &wgpu::Queue, _: &ScreenDescriptor, _: &mut wgpu::CommandEncoder, _: &mut CallbackResources) -> Vec<wgpu::CommandBuffer> {
-        self.engine.update(&self.instance, &self.params, self.time, self.size.0.max(1), self.size.1.max(1));
+        self.engine.update_staged(&self.instance, &self.params, self.time, self.size.0.max(1), self.size.1.max(1), self.stage);
         Vec::new()
     }
     fn paint(&self, _: egui::PaintCallbackInfo, pass: &mut wgpu::RenderPass<'static>, _: &CallbackResources) {

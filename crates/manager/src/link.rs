@@ -12,7 +12,8 @@ use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::windows::named_pipe::ClientOptions;
 
-pub const RENDERER: &str = "rusted-bg-renderer.exe";
+/// The renderer's own program up to version 0.1.
+const OLD_RENDERER: &str = "rusted-bg-renderer.exe";
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Phase {
@@ -69,8 +70,9 @@ impl Link {
     }
 }
 
+/// This program: started with one of `renderer::FLAGS` it is the renderer.
 pub fn renderer_path() -> PathBuf {
-    std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join(RENDERER))).unwrap_or_else(|| RENDERER.into())
+    std::env::current_exe().unwrap_or_else(|_| "rusted-bg.exe".into())
 }
 
 enum Fault {
@@ -164,11 +166,11 @@ impl Worker {
         self.last_start = Some(Instant::now());
         let path = renderer_path();
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let mut child = match std::process::Command::new(&path).creation_flags(CREATE_NO_WINDOW).spawn() {
+        let mut child = match std::process::Command::new(&path).arg("--renderer").creation_flags(CREATE_NO_WINDOW).spawn() {
             Ok(child) => child,
             Err(e) => {
                 log::error!("cannot start {}: {e}", path.display());
-                return self.publish(Phase::Failed(format!("{RENDERER} could not be started. It must be in the same folder as Rusted BG.")), None);
+                return self.publish(Phase::Failed(format!("The wallpaper renderer could not be started: {e}")), None);
             }
         };
         let deadline = Instant::now() + Duration::from_secs(8);
@@ -228,7 +230,9 @@ impl Worker {
             let mut length = name.len() as u32;
             let found = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, windows::core::PWSTR(name.as_mut_ptr()), &mut length).is_ok();
             let image = String::from_utf16_lossy(&name[..length as usize]).to_lowercase();
-            if found && image.ends_with(RENDERER) {
+            let own = renderer_path().file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+            let name = image.rsplit('\\').next().unwrap_or_default();
+            if found && pid != std::process::id() && (name == own || name == OLD_RENDERER) {
                 let _ = TerminateProcess(process, 1);
                 std::thread::sleep(Duration::from_millis(200));
             }

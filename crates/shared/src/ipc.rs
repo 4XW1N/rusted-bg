@@ -13,7 +13,7 @@ pub const MAX_MESSAGE: usize = 1024 * 1024;
 pub fn pipe_name() -> String {
     let user = std::env::var("USERNAME").unwrap_or_default();
     let user: String = user.chars().filter(|c| c.is_alphanumeric()).collect();
-    format!(r"\\.\pipe\rusted-bg-renderer-{user}")
+    format!(r"\\.\pipe\rusted-bg-renderer-{user}{}", crate::profile_suffix())
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

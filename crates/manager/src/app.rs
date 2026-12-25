@@ -602,20 +602,9 @@ impl App {
             widgets::badge(ui, pos2(name.right() + 64.0, rect.center().y - 11.0), "DEMO", SELECTED, ACCENT_HOVER);
         }
         let maximized = ui.input(|i| i.viewport().maximized.unwrap_or(false));
-        let width = 46.0;
+        let width = widgets::CAPTION_BUTTON;
         let button = |ui: &Ui, index: f32, icon: Icon, name: &str, danger: bool, forced: bool| {
-            let area = Rect::from_min_size(pos2(rect.right() - width * index, rect.top()), vec2(width, rect.height()));
-            let response = ui.interact(area, Id::unique(("window", name)), Sense::click());
-            response.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
-            let hot = response.hovered() || forced;
-            if hot {
-                ui.painter().rect_filled(area, 0, if danger { Color32::from_rgb(0xC4, 0x3B, 0x3B) } else { HOVER });
-            }
-            if response.has_focus() {
-                ui.painter().rect_stroke(area.shrink(2.0), 4, Stroke::new(2.0, ACCENT_HOVER), StrokeKind::Inside);
-            }
-            icons::paint(ui, icon, area, 15.0, if hot { TEXT } else { MUTED });
-            response.clicked()
+            widgets::caption_button(ui, rect, index, icon, name, danger, forced)
         };
         if button(ui, 3.0, Icon::Minimize, "Minimize", false, false) {
             ui.ctx().send_viewport_cmd(ViewportCommand::Minimized(true));

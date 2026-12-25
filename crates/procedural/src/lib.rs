@@ -205,7 +205,13 @@ impl Engine {
 
     /// `time` is animation time: the caller integrates it, so speed changes never jump.
     pub fn update(&self, instance: &ProcInstance, params: &ProcParams, time: f32, width: u32, height: u32) {
-        let uniforms = Uniforms::new(params, time, width, height);
+        self.update_staged(instance, params, time, width, height, 1.0);
+    }
+
+    /// `stage` is how far the sun of Neon Horizon has risen, from 0 to 1. Other scenes ignore it.
+    pub fn update_staged(&self, instance: &ProcInstance, params: &ProcParams, time: f32, width: u32, height: u32, stage: f32) {
+        let mut uniforms = Uniforms::new(params, time, width, height);
+        uniforms.colors[3][3] = stage;
         self.queue.write_buffer(&instance.uniforms, 0, bytemuck::bytes_of(&uniforms));
     }
 

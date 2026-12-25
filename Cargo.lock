@@ -513,7 +513,7 @@ dependencies = [
 
 [[package]]
 name = "catalog"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "futures-util",
  "log",
@@ -1801,7 +1801,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "manager"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "catalog",
@@ -1814,6 +1814,7 @@ dependencies = [
  "platform",
  "procedural",
  "raw-window-handle",
+ "renderer",
  "resvg",
  "rfd",
  "serde_json",
@@ -1830,7 +1831,7 @@ dependencies = [
 
 [[package]]
 name = "media"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "image",
@@ -2525,7 +2526,7 @@ checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
 name = "platform"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "log",
@@ -2644,7 +2645,7 @@ dependencies = [
 
 [[package]]
 name = "procedural"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -2762,7 +2763,7 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
 name = "renderer"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "image",
@@ -2776,7 +2777,6 @@ dependencies = [
  "tokio",
  "wgpu",
  "windows",
- "winresource",
 ]
 
 [[package]]
@@ -3066,7 +3066,7 @@ dependencies = [
 
 [[package]]
 name = "shared"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3207,7 +3207,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "storage"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "log",

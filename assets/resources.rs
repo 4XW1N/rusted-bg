@@ -1,4 +1,4 @@
-// Shared by the build scripts of both programs: embeds the manifest, version and icon.
+// Used by the build script of the program: embeds the manifest, version and icon.
 
 fn embed(description: &str) {
     println!("cargo:rerun-if-changed=../../assets");

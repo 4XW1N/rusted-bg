@@ -60,6 +60,11 @@ fn post(control: isize, message: u32, value: isize) {
     let _ = unsafe { PostMessageW(Some(HWND(control as *mut _)), message, WPARAM(0), LPARAM(value)) };
 }
 
+/// Frames a new shader wallpaper draws before drawing may stop; when it is paused earlier, the
+/// picture stands still meanwhile. A worker thread of the AMD driver keeps a whole processor
+/// core busy if drawing stops before it is done: 150 frames were too few, 192 were enough.
+const WARM_UP: u32 = 240;
+
 /// One wallpaper window.
 struct Output {
     target: Target,
@@ -67,6 +72,8 @@ struct Output {
     /// Render size; smaller than the window when saving power, DXGI scales it up.
     pixels: (u32, u32),
     shown: bool,
+    /// Frames left of `WARM_UP`.
+    warm_up: u32,
     dirty: bool,
     failures: u32,
     retry_at: Option<Instant>,
@@ -281,6 +288,7 @@ impl Renderer {
                     target,
                     painter: Painter::Empty,
                     shown: false,
+                    warm_up: WARM_UP,
                     dirty: true,
                     failures: 0,
                     retry_at: None,
@@ -482,6 +490,7 @@ impl Renderer {
                 self.outputs[i].painter = Painter::Empty;
             }
             if matches!(self.outputs[i].painter, Painter::Empty) {
+                self.outputs[i].warm_up = WARM_UP;
                 match self.make_painter(i) {
                     Ok(painter) => self.outputs[i].painter = painter,
                     Err(error) => self.outputs[i].fail(error),
@@ -652,11 +661,14 @@ impl Output {
             Painter::Live { surface, instance, params, time, last } => {
                 let gpu = gpu.context("no graphics device")?;
                 let still = paused || params.speed == 0.0;
-                if still && self.shown && !self.dirty {
+                if still {
                     *last = None;
+                }
+                let moving = !still || self.warm_up > 0;
+                if !moving && self.shown && !self.dirty {
                     return Ok(());
                 }
-                if !still && now < self.next && !self.dirty {
+                if moving && now < self.next && !self.dirty {
                     at(self.next);
                     return Ok(());
                 }
@@ -667,11 +679,16 @@ impl Output {
                 }
                 gpu.engine.update(instance, params, *time, surface.config.width, surface.config.height);
                 let drawn = surface.present(&gpu.engine, |pass| Engine::draw(instance, pass))?;
-                if !still {
+                if moving {
                     let fps = params.fps_limit.unwrap_or(limit).min(limit);
                     let (next, missed) = next_frame(self.next, now, fps);
                     self.next = next;
-                    self.stats.miss(missed);
+                    if !still {
+                        self.stats.miss(missed);
+                    }
+                }
+                if drawn {
+                    self.warm_up = self.warm_up.saturating_sub(1);
                 }
                 at(if drawn { self.next } else { now + Duration::from_millis(100) });
                 drawn

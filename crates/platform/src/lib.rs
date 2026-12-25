@@ -2,6 +2,7 @@
 #![cfg(windows)]
 
 pub mod autostart;
+pub mod install;
 pub mod logging;
 pub mod metrics;
 pub mod monitors;
@@ -34,7 +35,7 @@ pub struct SingleInstance(HANDLE);
 
 impl SingleInstance {
     pub fn acquire(name: &str) -> Option<Self> {
-        let name = wide(format!("Local\\{name}"));
+        let name = wide(format!("Local\\{name}{}", shared::profile_suffix()));
         // SAFETY: `name` is NUL-terminated and outlives the call.
         let handle = unsafe { CreateMutexW(None, false, PCWSTR(name.as_ptr())) }.ok()?;
         // SAFETY: reads the calling thread's last error, set by the call above.

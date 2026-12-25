@@ -14,8 +14,11 @@ Premium cinematic Windows wallpaper manager. Dark charcoal, warm orange accents,
 - Discover: featured cinematic banner, categories, search, responsive 16:9 cards, size and resolution, download/installed states, cached offline state.
 - Library: local collection, Import video and drag/drop, search, sort, favorites, preview, apply, storage indicator and helpful empty state.
 - Editor: large live preview, grouped settings panel, speed, brightness, palette, FPS, reset and save preset.
-- Settings: monitors, performance, fullscreen pause, startup, storage, accessibility and catalog source.
+- Settings: monitors, performance, pausing while apps are in use, startup, storage, accessibility and catalog source.
 - Favorites: filtered local collection.
 
 ## Components and behavior
 Custom title bar, navigation rail, search field, primary/secondary buttons, icon buttons with tooltips, thumbnail cards, progress bars, toggles, sliders, dialogs, toasts, loading and error states. Orange primary actions; subtle hover, visible keyboard focus, selected border. Download cards show progress, speed, cancel and retry. Never stretch thumbnails. Responsive grid, high DPI, keyboard navigation, reduced motion, readable contrast. Transitions 120–200ms. No dead controls or default unstyled egui widgets. Render previews only when visible and pause when hidden.
+
+## Setup
+880x620 window over the live Neon Horizon scene. The six facets of the logo fly together, then the content fades in. The sun rises with the real install progress and the hexagon sends out one pulse when it is done; removal plays it backwards as a sunset. Motion never hides an error and never delays a step by more than about two seconds. It plays even when Windows animations are turned off, because it is short and only runs in setup.

@@ -1,4 +1,4 @@
-//! Works out which monitors are hidden behind fullscreen or maximized windows.
+//! Works out whether the desktop is in use, and which monitors are hidden behind windows.
 
 use crate::desktop::class_of;
 use shared::{MonitorInfo, PausePolicy};
@@ -12,6 +12,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 pub struct Cover {
     pub fullscreen: bool,
     pub maximized: bool,
+    /// An app has the focus, on any monitor.
+    pub app_in_use: bool,
 }
 
 pub type Coverage = HashMap<String, Cover>;
@@ -20,6 +22,7 @@ pub fn should_pause(policy: PausePolicy, monitor: &str, coverage: &Coverage) -> 
     let here = coverage.get(monitor).copied().unwrap_or_default();
     match policy {
         PausePolicy::Never => false,
+        PausePolicy::AnyApp => here.app_in_use || here.fullscreen || here.maximized,
         PausePolicy::Fullscreen => here.fullscreen,
         PausePolicy::Maximized => here.fullscreen || here.maximized,
         PausePolicy::AnyFullscreen => coverage.values().any(|c| c.fullscreen),
@@ -30,7 +33,32 @@ pub fn measure(monitors: &[MonitorInfo]) -> Coverage {
     let mut windows: Vec<(RECT, bool)> = Vec::new();
     // SAFETY: the callback runs only during this call and only touches `windows`.
     let _ = unsafe { EnumWindows(Some(collect), LPARAM(&mut windows as *mut _ as isize)) };
-    monitors.iter().map(|m| (m.id.clone(), cover(m, &windows))).collect()
+    let app_in_use = app_in_use();
+    monitors.iter().map(|m| (m.id.clone(), Cover { app_in_use, ..cover(m, &windows) })).collect()
+}
+
+const SHELL: [&str; 6] = ["Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "XamlExplorerHostIslandWindow", "ForegroundStaging"];
+
+/// Whether the focused window is an app, rather than the desktop, the taskbar, Start or a menu.
+fn app_in_use() -> bool {
+    // SAFETY: these calls only query window handles, which may be null or stale.
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        if hwnd.is_invalid() || !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
+            return false;
+        }
+        let mut title = [0u16; 64];
+        let length = GetWindowTextW(hwnd, &mut title).max(0) as usize;
+        is_app(&class_of(hwnd), &String::from_utf16_lossy(&title[..length]), GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32)
+    }
+}
+
+fn is_app(class: &str, title: &str, ex_style: u32) -> bool {
+    // Start and Search are CoreWindows; Store apps sit in an ApplicationFrameWindow instead.
+    let shell = SHELL.contains(&class) || matches!(class, "#32768" | "Windows.UI.Core.CoreWindow");
+    // Rusted BG's own window uses its title as class: people watch the desktop while choosing.
+    let ours = class == "Rusted BG" || (class == "Window Class" && title == "Rusted BG");
+    !shell && !ours && !is_overlay(ex_style)
 }
 
 fn cover(m: &MonitorInfo, windows: &[(RECT, bool)]) -> Cover {
@@ -67,7 +95,6 @@ unsafe extern "system" fn collect(hwnd: HWND, out: LPARAM) -> BOOL {
         if DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &mut rect as *mut _ as *mut _, size_of::<RECT>() as u32).is_err() {
             return true.into();
         }
-        const SHELL: [&str; 6] = ["Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "XamlExplorerHostIslandWindow", "ForegroundStaging"];
         // The class name is only needed for the few windows large enough to matter.
         if rect.right - rect.left >= 600 && !SHELL.contains(&class_of(hwnd).as_str()) {
             (*(out.0 as *mut Vec<(RECT, bool)>)).push((rect, IsZoomed(hwnd).as_bool()));
@@ -88,6 +115,20 @@ mod tests {
     fn desktop_shells_are_not_fullscreen_apps() {
         assert!(is_overlay(0x80080), "layered tool window of a desktop shell");
         assert!(!is_overlay(WS_EX_APPWINDOW.0 | WS_EX_TOPMOST.0), "a borderless game");
+    }
+
+    #[test]
+    fn only_real_apps_count_as_in_use() {
+        assert!(is_app("Chrome_WidgetWin_1", "Page", WS_EX_WINDOWEDGE.0));
+        assert!(is_app("ApplicationFrameWindow", "Photos", 0));
+        for class in ["Progman", "WorkerW", "Shell_TrayWnd", "#32768", "Windows.UI.Core.CoreWindow"] {
+            assert!(!is_app(class, "", 0), "{class}");
+        }
+        assert!(!is_app("Window Class", "Rusted BG", 0) && is_app("Window Class", "Another app", 0));
+        assert!(!is_app("Dock", "Dock", WS_EX_TOOLWINDOW.0));
+        let used = Coverage::from([("a".to_string(), Cover { app_in_use: true, ..Cover::default() })]);
+        assert!(should_pause(PausePolicy::AnyApp, "a", &used) && !should_pause(PausePolicy::Fullscreen, "a", &used));
+        assert!(!should_pause(PausePolicy::AnyApp, "a", &Coverage::new()));
     }
 
     #[test]
