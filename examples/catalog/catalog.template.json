@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "wallpapers": [
+    {
+      "id": "neon-horizon",
+      "title": "Neon Horizon",
+      "author": "Rusted BG",
+      "description": "EXAMPLE ONLY: replace every address below with your own.",
+      "category": "Abstract",
+      "tags": ["synthwave", "sunset"],
+      "thumbnail_url": "https://example.invalid/THUMBNAIL_URL.webp",
+      "preview_url": "https://example.invalid/PREVIEW_URL.mp4",
+      "video_url": "https://example.invalid/VIDEO_URL.mp4",
+      "resolution": "1920x1080",
+      "duration_seconds": 30,
+      "size_bytes": 12000000,
+      "sha256": null
+    }
+  ]
+}

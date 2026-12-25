@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rusted BG: live wallpapers for Windows</title>
+<meta name="description" content="Play videos and animated scenes behind your Windows desktop icons. A native app written in Rust.">
+<meta name="theme-color" content="#101115">
+<meta property="og:title" content="Rusted BG">
+<meta property="og:description" content="Live wallpapers for Windows, behind your desktop icons.">
+<meta property="og:image" content="https://4xw1n.github.io/rusted-bg-catalog/site/discover.webp">
+<link rel="icon" href="site/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<section class="hero">
+  <div class="stage" aria-hidden="true">
+    <img id="still" src="thumbnails/neon-horizon.webp" alt="">
+    <video id="live" muted loop playsinline></video>
+  </div>
+  <header class="wrap">
+    <a class="brand" href="./"><img src="site/logo.svg" alt="" width="32" height="32">Rusted BG</a>
+    <nav aria-label="Main">
+      <a href="#app">The app</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/4XW1N/rusted-bg-catalog">Source</a>
+    </nav>
+  </header>
+  <div class="wrap pitch">
+    <h1>Your desktop,<br>in motion.</h1>
+    <p>Rusted BG plays videos and animated scenes behind your Windows desktop icons.</p>
+    <div class="actions">
+      <a class="button primary" href="https://github.com/4XW1N/rusted-bg-catalog/releases/download/v0.1.0/rusted-bg-windows-x64.zip">Download for Windows</a>
+      <button class="button" id="motion" type="button" hidden>Pause</button>
+    </div>
+    <p class="note">Version 0.1.0 for 64-bit Windows 10 and 11</p>
+  </div>
+  <div class="wrap picker">
+    <h2 id="picker-title">Try one on this page</h2>
+    <div class="thumbs" id="thumbs" role="group" aria-labelledby="picker-title"></div>
+    <p class="about" id="about" aria-live="polite"></p>
+  </div>
+</section>
+
+<main id="main">
+  <section class="wrap" id="app">
+    <h2>Your own videos, next to the ones you download</h2>
+    <p class="lead">Import a video or picture from your PC and it joins the library, along with six built-in scenes drawn live by your graphics card. The library works offline.</p>
+    <img class="shot" src="site/library.webp" width="1280" height="800" loading="lazy" alt="The Library page, showing a grid of wallpapers with an Import video button">
+  </section>
+
+  <section class="wrap pair">
+    <div>
+      <h2>Discover more</h2>
+      <p>Browse the online catalog, preview a wallpaper, then download and apply it. Every download is checked before it is added.</p>
+      <img class="shot" src="site/discover.webp" width="1280" height="800" loading="lazy" alt="The Discover page, with Neon Horizon featured above a grid of wallpapers">
+    </div>
+    <div>
+      <h2>Make a scene yours</h2>
+      <p>Change the colors, speed, brightness and framing of the built-in scenes, then save the result as your own preset.</p>
+      <img class="shot" src="site/editor.webp" width="1280" height="800" loading="lazy" alt="The Editor page, with a live preview beside color and motion controls">
+    </div>
+  </section>
+
+  <section class="wrap" id="performance">
+    <h2>What it costs to run</h2>
+    <p class="lead">Measured on a Ryzen 7 4700U laptop with integrated graphics, one 1080p screen, at the default 30 FPS. Wallpapers are set to pause when a fullscreen app covers the screen.</p>
+    <div class="scroll">
+      <table>
+        <thead><tr><th scope="col">Wallpaper</th><th scope="col">Processor</th><th scope="col">Graphics</th><th scope="col">Memory</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">1080p video</th><td>0.9%</td><td>10%</td><td>144 MB</td></tr>
+          <tr><th scope="row">Built-in scene</th><td>0.5 to 0.7%</td><td>17 to 20%</td><td>207 MB</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">The app window is separate and uses about 220 MB while open. You can close it and the wallpaper keeps playing.</p>
+  </section>
+
+  <section class="wrap" id="install">
+    <h2>Install</h2>
+    <ol>
+      <li><strong>Download and unzip.</strong> Keep both programs in the same folder.</li>
+      <li><strong>Open rusted-bg.exe.</strong> The app is not code-signed, so Windows may show a warning. Choose More info, then Run anyway, if you are happy to continue.</li>
+      <li><strong>Pick a wallpaper and apply it.</strong> To have it return after a restart, turn on Start with Windows in Settings.</li>
+    </ol>
+    <p class="note">Needs a graphics driver with DirectX 12. This is a first release: several monitors, battery mode and WebM files have not been tested yet.</p>
+    <div class="actions">
+      <a class="button primary" href="https://github.com/4XW1N/rusted-bg-catalog/releases/download/v0.1.0/rusted-bg-windows-x64.zip">Download for Windows</a>
+      <a class="button" href="https://github.com/4XW1N/rusted-bg-catalog/releases">All releases</a>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">
+  <span>Rusted BG</span>
+  <a href="https://github.com/4XW1N/rusted-bg-catalog">Source code</a>
+  <a href="https://github.com/4XW1N/rusted-bg-catalog/blob/main/examples/catalog/README.md">Add a wallpaper</a>
+  <a href="https://github.com/4XW1N/rusted-bg-catalog/issues">Report a problem</a>
+</footer>
+<script src="site/main.js"></script>
+</body>
+</html>

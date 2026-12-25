@@ -24,7 +24,7 @@
     {
       "author": "Rusted BG",
       "category": "Nature",
-      "description": "Curtains of green and teal northern lights drifting over a quiet treeline.",
+      "description": "Curtains of rose and violet northern lights drifting over a quiet treeline.",
       "duration_seconds": 8,
       "featured": true,
       "id": "rose-aurora",
@@ -44,7 +44,7 @@
     {
       "author": "Rusted BG",
       "category": "Abstract",
-      "description": "Smooth folds of molten orange light rolling slowly through the dark.",
+      "description": "Smooth folds of teal light rolling slowly through the dark.",
       "duration_seconds": 8,
       "featured": false,
       "id": "lagoon-silk",
@@ -64,7 +64,7 @@
     {
       "author": "Rusted BG",
       "category": "Nature",
-      "description": "Moonlight breaking across a deep blue swell that never quite repeats.",
+      "description": "Low light breaking across a violet swell at dusk.",
       "duration_seconds": 8,
       "featured": true,
       "id": "dusk-tide",
@@ -84,7 +84,7 @@
     {
       "author": "Rusted BG",
       "category": "Technology",
-      "description": "An endless perspective grid gliding toward a glowing purple horizon.",
+      "description": "An endless perspective grid gliding toward a glowing blue horizon.",
       "duration_seconds": 8,
       "featured": false,
       "id": "signal-grid",
@@ -104,7 +104,7 @@
     {
       "author": "Rusted BG",
       "category": "Minimal",
-      "description": "Warm light falling through slow, floating dust.",
+      "description": "Cool daylight falling through slow, floating dust.",
       "duration_seconds": 8,
       "featured": false,
       "id": "daylight-dust",

@@ -1,67 +1,122 @@
-# rusted-bg-catalog
+# Rusted BG
 
-The online wallpaper catalog behind the Discover page of Rusted BG. The app reads
-`catalog.json` from the `main` branch, so anything added here shows up in Discover.
+Live wallpapers for Windows, written in Rust. Videos, pictures and GPU-drawn scenes play
+behind the desktop icons. A native window manages them.
 
+- **Library** (start page): your own videos and pictures, the wallpapers you downloaded,
+  six built-in procedural scenes, and your presets. Works offline.
+- **Discover**: browses and downloads wallpapers from a GitHub repository,
+  [4XW1N/rusted-bg-catalog](https://github.com/4XW1N/rusted-bg-catalog) by default.
+- **Favorites**, **Editor** (colors, speed, brightness, particles, framing) and **Settings**.
+
+**[Website](https://4xw1n.github.io/rusted-bg-catalog/)** |
+**[Download for Windows](https://github.com/4XW1N/rusted-bg-catalog/releases/latest)**
+
+This repository holds the app's source, its website and the wallpaper catalog.
+
+## Install
+
+Download the zip from the latest release, unzip it, keep both programs in the same folder and
+open `rusted-bg.exe`. The programs are not code-signed, so Windows may show a warning.
+
+## Build from source
+
+Needs Windows 10 or 11, a DirectX 12 graphics driver and stable Rust. The GNU toolchain also
+needs MinGW-w64 with `windres` on the path.
+
+```powershell
+# Optional: keeps gigabytes of build files out of a folder synced by OneDrive
+$env:CARGO_TARGET_DIR = "$env:LOCALAPPDATA\rusted-bg-target"
+
+cargo build --release
+& "$env:CARGO_TARGET_DIR\release\rusted-bg.exe"
 ```
-catalog.json            the list of wallpapers
-catalog.schema.json     JSON Schema for the list
-catalog.template.json   a sample entry with placeholder addresses (they do not work)
-thumbnails/             small still pictures, WebP or JPEG, about 640x360
-previews/               short muted clips, MP4, about 480x270 and under 1 MB
-wallpapers/             the full videos
+
+`rusted-bg.exe` and `rusted-bg-renderer.exe` must stay in the same folder. Closing the window
+leaves the wallpaper running. To stop it, use the monitor menu in the app or run
+`rusted-bg-renderer --stop`.
+
+| Command | What it does |
+|---|---|
+| `rusted-bg --demo` | Try the interface with temporary storage and a local catalog. Never touches the desktop; marked with a DEMO badge. |
+| `rusted-bg --page NAME` | Opens `library`, `discover`, `favorites`, `editor` or `settings`. |
+| `rusted-bg --capture FILE` | Saves a picture of the window and exits. |
+| `rusted-bg-renderer --status` | Prints playback state and measurements as JSON. |
+| `rusted-bg-renderer --restore` | Starts the last wallpaper; used by "Start with Windows". |
+| `rusted-bg-renderer --stop` | Stops cleanly and restores the Windows wallpaper. |
+
+Shortcuts: Ctrl+1 to Ctrl+5 change page, Ctrl+F searches, Ctrl+I imports, F5 refreshes the
+catalog, Escape closes.
+
+## Adding wallpapers to Discover
+
+Add the files to `thumbnails`, `previews` and `wallpapers`, add an entry to `catalog.json`, and
+push to `main`. Discover and the website both read that file. The
+[catalog guide](examples/catalog/README.md) explains every field. Do not move these files:
+installed copies of the app read them from this location. The repository, branch and path the
+app uses can be changed under Settings.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `crates/manager` | The window (egui, eframe, wgpu) |
+| `crates/renderer` | Separate wallpaper process |
+| `crates/media` | Video playback, thumbnails, picture loading, MP4 writing |
+| `crates/procedural` | GPU engine for the shaders in `assets/shaders` |
+| `crates/catalog` | Catalog parsing, cache, resumable downloads |
+| `crates/storage` | Settings, library, managed files |
+| `crates/platform` | Monitors, power, autostart, process metrics, logging |
+| `crates/shared` | Types and the messages between the two programs |
+| `catalog.json`, `thumbnails`, `previews`, `wallpapers` | The live catalog |
+| `examples/catalog` | A copy of the catalog for demo mode, with the guide and JSON schema |
+| `index.html`, `site` | The website |
+| `build-release.ps1`, `third-party-licenses.py` | Release zip and third-party licence list |
+
+Settings and the library are in `%APPDATA%\RustedBG`; wallpapers, caches and logs are in
+`%LOCALAPPDATA%\RustedBG`.
+
+## How it works
+
+**Video** uses Windows Media Foundation: hardware decoding through DXVA, nothing to
+redistribute, and no codec licences to pass on. Frames go from the decoder to the screen on
+the GPU. If hardware decoding fails, software decoding takes over. H.264 MP4 always works.
+WebM (VP9, AV1) and HEVC depend on the video extensions from the Microsoft Store; the app
+says so when one is missing.
+
+**The desktop**: the renderer places one window per monitor behind the icons, supports both
+the classic and the Windows 11 24H2 desktop structure, and attaches again when Explorer
+restarts or monitors change. This structure is not a documented Windows interface, so a
+future update may need changes in `crates/renderer/src/desktop.rs`.
+
+**Two processes** talk over a named pipe limited to this computer. If the renderer crashes,
+the window stays usable, restarts it once and then offers a button.
+
+**Catalogs are data only.** Addresses must be HTTPS, files are size-limited, checked against
+their SHA-256 and recognised by content before they are added. No tokens are stored.
+
+## Tests
+
+```powershell
+cargo test --workspace
+cargo test -p catalog -- --ignored   # downloads the public catalog
 ```
 
-The first six wallpapers were rendered from Rusted BG's own shaders.
+## Measurements
 
-Rusted BG uses this repository by default. To use your own copy, fork it and enter its
-address in **Settings**. The app never asks for a token, so the repository must be public.
+Release build, Ryzen 7 4700U with integrated Radeon graphics, one 1920x1080 60 Hz monitor,
+30 FPS limit. Samples of about ten seconds, as reported by the renderer and Windows.
 
-## Add a wallpaper
+| Renderer | CPU | GPU | Memory | Average frame | 95th percentile |
+|---|---|---|---|---|---|
+| 1080p H.264 video | 0.9 % | 9.6 % | 144 MB | 33.4 ms | 34.1 ms |
+| Neon Horizon shader | 0.5 % | 17.4 % | 207 MB | 33.3 ms | 33.7 ms |
+| Aurora Drift shader | 0.7 % | 19.6 % | 207 MB | 33.3 ms | 33.8 ms |
 
-1. Pick an `id` made of `a-z`, `0-9`, `-` and `_`. **Never change or reuse an id**: the app
-   uses it to know what is already installed.
-2. Add a thumbnail and, if you like, a short preview.
-3. Add the video in one of two ways:
-   - **In the repository**, under `wallpapers/`. GitHub refuses files over 100 MB.
-   - **As a release asset**, better for large files. Create a release, attach the video and
-     write the address as `github-release:TAG/FILE.mp4`, or use the full `https://` address.
-4. Fill in `size_bytes` and `sha256`. In PowerShell:
+The video dropped no frames. The shaders missed 20 and 11 of about 440, counted from the
+moment they were applied. The first picture appears about 1.2 s after the renderer starts.
+The window uses 220 MB and 0.04 % CPU while idle.
 
-   ```powershell
-   (Get-Item .\my-video.mp4).Length
-   (Get-FileHash .\my-video.mp4 -Algorithm SHA256).Hash.ToLower()
-   ```
+Not tested on real hardware: several monitors, monitor or DPI changes, restarting Explorer,
+running on battery, dedicated graphics cards, and the effect on games.
 
-5. Add the entry to `catalog.json` and push. GitHub can take about five minutes to serve
-   the new version.
-
-If you replace a video, update `size_bytes` and `sha256` too, or downloads will be refused.
-
-H.264 in MP4 plays on every Windows PC. HEVC, AV1 and VP9 may need a codec extension from the
-Microsoft Store.
-
-## Fields
-
-| Field | Required | Notes |
-| --- | --- | --- |
-| `id` | yes | 1 to 80 characters, unique and permanent |
-| `title` | yes | up to 100 characters |
-| `video_url` | yes | see "Addresses" |
-| `author` | no | shown as "Unknown" when missing |
-| `description` | no | up to 2000 characters |
-| `category` | no | Cinematic, Nature, Anime, Abstract, Space, Gaming, Minimal, Technology, or your own |
-| `tags` | no | up to 20 |
-| `thumbnail_url` | no | recommended |
-| `preview_url` | no | played only on hover or on request |
-| `resolution` | no | `"1920x1080"` |
-| `duration_seconds` | no | number |
-| `size_bytes` | no | number |
-| `sha256` | no | 64 hexadecimal digits or `null`; checked after the download |
-| `featured` | no | `true` puts it in the large banner |
-
-**Addresses** may be a full `https://` address, a path relative to `catalog.json`, or
-`github-release:TAG/FILE`. Plain `http://` is refused.
-
-**Versions.** `schema_version` must be `1`. The app refuses other versions with a message
-instead of guessing. An entry with a mistake is left out; the rest of the catalog still loads.

@@ -1,0 +1,61 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace.dependencies]
+shared = { path = "crates/shared" }
+storage = { path = "crates/storage" }
+catalog = { path = "crates/catalog" }
+media = { path = "crates/media" }
+platform = { path = "crates/platform" }
+procedural = { path = "crates/procedural" }
+
+anyhow = "1"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+log = { version = "0.4", features = ["std"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "fs", "sync", "time"] }
+tokio-util = "0.7"
+futures-util = "0.3"
+reqwest = { version = "0.13", default-features = false, features = ["stream", "native-tls", "system-proxy", "charset"] }
+sha2 = "0.10"
+url = "2"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif", "ico"] }
+bytemuck = { version = "1", features = ["derive"] }
+pollster = "0.4"
+wgpu = { version = "30", default-features = false, features = ["std", "dx12", "wgsl"] }
+resvg = { version = "0.45", default-features = false }
+rfd = { version = "0.17", default-features = false, features = ["common-controls-v6"] }
+tempfile = "3"
+windows-core = "0.62"
+winresource = "0.1"
+windows = { version = "0.62", features = [
+  "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11",
+  "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Imaging", "Win32_Media_MediaFoundation", "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_Threading", "Win32_System_ProcessStatus", "Win32_System_Power",
+  "Win32_System_Performance", "Win32_System_RemoteDesktop", "Win32_System_Registry", "Win32_System_LibraryLoader", "Win32_System_SystemInformation", "Win32_System_SystemServices",
+  "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Accessibility", "Win32_Storage_FileSystem", "Win32_Security" ] }
+egui = { version = "0.38", default-features = false }
+egui-wgpu = { version = "0.38", default-features = false }
+eframe = { version = "0.38", default-features = false, features = ["accesskit", "default_fonts", "wgpu_no_default_features"] }
+
+[profile.dev]
+debug = "line-tables-only"
+
+# UI and image code is unusably slow without optimisation; dependencies rarely change.
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true
+panic = "unwind"

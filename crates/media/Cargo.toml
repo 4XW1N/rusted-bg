@@ -1,0 +1,16 @@
+[package]
+name = "media"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+shared.workspace = true
+anyhow.workspace = true
+log.workspace = true
+image.workspace = true
+windows.workspace = true
+windows-core.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
