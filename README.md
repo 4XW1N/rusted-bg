@@ -1,7 +1,8 @@
 # Rusted BG
 
-Live wallpapers for Windows, written in Rust. Videos, pictures and GPU-drawn scenes play
-behind the desktop icons. A native window manages them.
+Live wallpapers for Windows, Linux and Android. Videos, pictures and GPU-drawn scenes play behind
+the desktop icons, and a native window manages them. A macOS version is being tested. The desktop
+app is written in Rust.
 
 - **Library** (start page): your own videos and pictures, the wallpapers you downloaded,
   six built-in procedural scenes, and your presets. Works offline.
@@ -10,11 +11,17 @@ behind the desktop icons. A native window manages them.
 - **Favorites**, **Editor** (colors, speed, brightness, particles, framing) and **Settings**.
 
 **[Website](https://4xw1n.github.io/rusted-bg/)** |
-**[Download for Windows](https://github.com/4XW1N/rusted-bg/releases/latest)**
+**[Windows](https://github.com/4XW1N/rusted-bg/releases/latest/download/rusted-bg.exe)** |
+**[Linux](https://github.com/4XW1N/rusted-bg/releases/latest/download/Rusted_BG-x86_64.AppImage)** |
+**[Android](https://github.com/4XW1N/rusted-bg/releases/latest/download/rusted-bg.apk)** |
+**[All releases](https://github.com/4XW1N/rusted-bg/releases)**
 
-This repository holds the app's source, its website and the wallpaper catalog.
+This repository holds the app's source, its website and the wallpaper catalog. The parts that only
+the Linux version uses are not published here yet.
 
 ## Install
+
+### Windows
 
 Download `rusted-bg.exe` from the latest release and open it. The file is both the app and its
 setup: the first time, it offers to install itself for your Windows account, without
@@ -27,6 +34,27 @@ looks for new versions and installs them with one click; opening a newer `rusted
 To remove it, use Installed apps in Windows Settings; your library and settings are kept unless
 you choose to delete them.
 
+### Linux
+
+Download `Rusted_BG-x86_64.AppImage` from the latest release. It needs a 64-bit Intel or AMD PC
+with glibc 2.35 or newer, such as Ubuntu 22.04. Make it executable and open it:
+
+```bash
+chmod +x Rusted_BG-x86_64.AppImage
+./Rusted_BG-x86_64.AppImage
+```
+
+It offers to install itself for your account, without a password, and adds an app menu entry. The
+installed app finds later versions itself. `--portable` runs it without the setup.
+
+The wallpaper needs an X11 desktop, or a Wayland one that offers layer-shell or Xwayland. Known
+limits:
+
+- On KDE Plasma the wallpaper may cover the desktop icons.
+- On GNOME the Activities overview shows the normal background. With Wayland, "Pause for other
+  apps" cannot see native Wayland windows there.
+- Files cannot be dragged into the window on Wayland; use the import button.
+
 ### Android
 
 Download `rusted-bg.apk` from the latest release on a phone with Android 8 or newer and open it.
@@ -34,8 +62,8 @@ The app finds later versions itself. Its source is in `android`.
 
 ### macOS
 
-Not released yet. The macOS version is built and tested by the workflow in
-`.github/workflows/macos.yml`, which runs `packaging/macos/build-app.sh`.
+Not in a release yet. The app and its updater are built and tested by the workflow in
+`.github/workflows/macos.yml`, which runs the scripts in `packaging/macos`.
 
 ## Build from source
 
@@ -60,10 +88,10 @@ Settings in the app or run `rusted-bg --stop`.
 | `rusted-bg --page NAME` | Opens `library`, `discover`, `favorites`, `editor` or `settings`. |
 | `rusted-bg --capture FILE` | Saves a picture of the window and exits. |
 | `rusted-bg --portable` | Opens the app without the setup. |
-| `rusted-bg --setup`, `--uninstall` | Opens the setup or the removal window. |
+| `rusted-bg --setup`, `--uninstall` | Opens the setup or the removal window (Windows and Linux). |
 | `rusted-bg --status` | Prints playback state and measurements as JSON. |
 | `rusted-bg --restore` | Starts the last wallpaper; used by "Start with Windows". |
-| `rusted-bg --stop` | Stops cleanly and restores the Windows wallpaper. |
+| `rusted-bg --stop` | Stops cleanly and restores the normal wallpaper. |
 
 Shortcuts: Ctrl+1 to Ctrl+5 change page, Ctrl+F searches, Ctrl+I imports, F5 refreshes the
 catalog, Escape closes.
@@ -92,27 +120,32 @@ app uses can be changed under Settings.
 | `examples/catalog` | A copy of the catalog for demo mode, with the guide and JSON schema |
 | `index.html`, `site` | The website |
 | `android` | The Android app |
-| `packaging/macos` | The macOS app build and its smoke test |
+| `packaging/macos` | The macOS app build and its tests |
 | `build-release.ps1`, `third-party-licenses.py` | Release program and third-party licence list |
 
 Settings and the library are in `%APPDATA%\RustedBG`; wallpapers, caches and logs are in
-`%LOCALAPPDATA%\RustedBG`.
+`%LOCALAPPDATA%\RustedBG`. On Linux they are in `~/.config/rusted-bg` and
+`~/.local/share/rusted-bg`.
 
 ## How it works
 
-**Video** uses Windows Media Foundation: hardware decoding through DXVA, nothing to
+**Video** on Windows uses Media Foundation: hardware decoding through DXVA, nothing to
 redistribute, and no codec licences to pass on. Frames go from the decoder to the screen on
 the GPU. If hardware decoding fails, software decoding takes over. H.264 MP4 always works.
 WebM (VP9, AV1) and HEVC depend on the video extensions from the Microsoft Store; the app
 says so when one is missing.
 
-**The desktop**: the renderer places one window per monitor behind the icons, supports both
+On Linux a small ffmpeg, bundled in the AppImage, decodes in its own process, with VA-API or
+NVIDIA hardware decoding where it works and software decoding otherwise.
+
+**The desktop**: on Windows the renderer places one window per monitor behind the icons, supports both
 the classic and the Windows 11 24H2 desktop structure, and attaches again when Explorer
 restarts or monitors change. This structure is not a documented Windows interface, so a
-future update may need changes in `crates/renderer/src/desktop.rs`.
+future update may need changes in `crates/renderer/src/desktop.rs`. On Linux it uses a layer-shell background surface
+or an X11 desktop window.
 
 **One file, two processes.** The app starts itself a second time as the wallpaper renderer.
-They talk over a named pipe limited to this computer. If the renderer crashes, the window
+They talk over a named pipe, or a Unix socket on Linux, limited to this computer. If the renderer crashes, the window
 stays usable, restarts it once and then offers a button.
 
 **Pausing.** The wallpaper plays while you are on the desktop. As soon as another app is in use,

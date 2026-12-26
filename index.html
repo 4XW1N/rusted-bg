@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rusted BG: live wallpapers for Windows</title>
-<meta name="description" content="Play videos and animated scenes behind your Windows desktop icons. A native app written in Rust.">
+<title>Rusted BG: live wallpapers for Windows, Linux and Android</title>
+<meta name="description" content="Play videos and animated scenes behind your desktop icons, or on your phone. Free for Windows, Linux and Android.">
 <meta name="theme-color" content="#101115">
 <meta property="og:title" content="Rusted BG">
-<meta property="og:description" content="Live wallpapers for Windows, behind your desktop icons.">
+<meta property="og:description" content="Live wallpapers for Windows, Linux and Android.">
 <meta property="og:image" content="https://4xw1n.github.io/rusted-bg/site/discover.webp">
 <link rel="icon" href="site/logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="site/style.css">
@@ -29,12 +29,14 @@
   </header>
   <div class="wrap pitch">
     <h1>Your desktop,<br>in motion.</h1>
-    <p>Rusted BG plays videos and animated scenes behind your Windows desktop icons.</p>
+    <p>Rusted BG plays videos and animated scenes behind your desktop icons, and on your Android phone.</p>
     <div class="actions">
       <a class="button primary" href="https://github.com/4XW1N/rusted-bg/releases/latest/download/rusted-bg.exe">Download for Windows</a>
+      <a class="button" href="https://github.com/4XW1N/rusted-bg/releases/latest/download/Rusted_BG-x86_64.AppImage">Linux</a>
+      <a class="button" href="https://github.com/4XW1N/rusted-bg/releases/latest/download/rusted-bg.apk">Android</a>
       <button class="button" id="motion" type="button" hidden>Pause</button>
     </div>
-    <p class="note">Version 0.2.0 for 64-bit Windows 10 and 11. Free and open source.</p>
+    <p class="note">Free, for 64-bit Windows 10 and 11, 64-bit Linux, and Android 8 or newer. A Mac version is being tested.</p>
   </div>
   <div class="wrap picker">
     <h2 id="picker-title">Try one on this page</h2>
@@ -65,7 +67,7 @@
 
   <section class="wrap" id="performance">
     <h2>What it costs to run</h2>
-    <p class="lead">Measured on a Ryzen 7 4700U laptop with integrated graphics, one 1080p screen, at the default 30 FPS. The wallpaper stops while you use another app and continues when you are back on the desktop.</p>
+    <p class="lead">Measured on Windows, on a Ryzen 7 4700U laptop with integrated graphics, one 1080p screen, at the default 30 FPS. The wallpaper stops while you use another app and continues when you are back on the desktop.</p>
     <div class="scroll">
       <table>
         <thead><tr><th scope="col">Wallpaper</th><th scope="col">Processor</th><th scope="col">Graphics</th><th scope="col">Memory</th></tr></thead>
@@ -80,16 +82,40 @@
 
   <section class="wrap" id="install">
     <h2>Install</h2>
-    <ol>
-      <li><strong>Download and open rusted-bg.exe.</strong> It is a single file. The app is not code-signed, so Windows may show a warning. Choose More info, then Run anyway, if you are happy to continue.</li>
-      <li><strong>Choose Install.</strong> It installs for your account only and needs no administrator rights. You can also run it without installing.</li>
-      <li><strong>Pick a wallpaper and apply it.</strong> To have it return after a restart, turn on Start with Windows during setup or in Settings.</li>
-    </ol>
-    <p class="note">Needs a graphics driver with DirectX 12. This is an early release: several monitors, battery mode and WebM files have not been tested yet.</p>
-    <div class="actions">
-      <a class="button primary" href="https://github.com/4XW1N/rusted-bg/releases/latest/download/rusted-bg.exe">Download for Windows</a>
-      <a class="button" href="https://github.com/4XW1N/rusted-bg/releases">All releases</a>
+    <p class="lead">Once installed, the app looks for new versions itself. You choose when to install them.</p>
+    <div class="systems">
+      <div>
+        <h3>Windows</h3>
+        <ol>
+          <li><strong>Open rusted-bg.exe.</strong> The app is not code-signed, so Windows may show a warning. Choose More info, then Run anyway, if you are happy to continue.</li>
+          <li><strong>Choose Install.</strong> It installs for your account only and needs no administrator rights. You can also run it without installing.</li>
+          <li><strong>Pick a wallpaper and apply it.</strong> To have it return after a restart, turn on Start with Windows.</li>
+        </ol>
+        <p class="note">Needs a graphics driver with DirectX 12. Several monitors and battery mode have not been tested yet.</p>
+        <a class="button primary" href="https://github.com/4XW1N/rusted-bg/releases/latest/download/rusted-bg.exe">Download for Windows</a>
+      </div>
+      <div>
+        <h3>Linux</h3>
+        <ol>
+          <li><strong>Allow the file to run.</strong> Turn it on in the file's properties, or use <code>chmod +x</code>.</li>
+          <li><strong>Open it and choose Install.</strong> It appears in your app menu. No password is needed.</li>
+          <li><strong>Pick a wallpaper and apply it.</strong></li>
+        </ol>
+        <p class="note">Needs a 64-bit Intel or AMD PC with glibc 2.35 or newer, such as Ubuntu 22.04. On KDE Plasma the wallpaper may cover the desktop icons.</p>
+        <a class="button" href="https://github.com/4XW1N/rusted-bg/releases/latest/download/Rusted_BG-x86_64.AppImage">Download for Linux</a>
+      </div>
+      <div>
+        <h3>Android</h3>
+        <ol>
+          <li><strong>Open rusted-bg.apk on your phone.</strong> Android asks you to allow installs from your browser the first time.</li>
+          <li><strong>Choose a scene or your own video.</strong></li>
+          <li><strong>Set it as your wallpaper.</strong></li>
+        </ol>
+        <p class="note">Needs Android 8 or newer.</p>
+        <a class="button" href="https://github.com/4XW1N/rusted-bg/releases/latest/download/rusted-bg.apk">Download for Android</a>
+      </div>
     </div>
+    <p class="note"><a href="https://github.com/4XW1N/rusted-bg/releases">All releases and what changed</a></p>
   </section>
 </main>
 
