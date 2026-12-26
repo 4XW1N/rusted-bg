@@ -1,15 +1,14 @@
 //! What installing and removing really do, without any interface.
 
+use crate::restart::{resume, stop_renderer};
 use anyhow::{Context, Result};
 use platform::install;
-use shared::ipc::{DesiredState, Request};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-use storage::{Paths, Session, Settings};
+use storage::{Paths, Settings};
 
 const EXE: &str = if cfg!(windows) { "rusted-bg.exe" } else { "Rusted_BG.AppImage" };
-const SYSTEM: &str = if cfg!(windows) { "Windows" } else { "the computer" };
 const NOTICES: &str = "LICENSES.txt";
 
 /// The file to copy: this program, or the AppImage that contains it.
@@ -59,42 +58,6 @@ pub struct Choices {
     pub startup: bool,
     /// Uninstall only.
     pub delete_data: bool,
-}
-
-/// Stops the wallpaper process. Returns whether one was running.
-fn stop_renderer() -> Result<bool> {
-    if platform::SingleInstance::acquire("rusted-bg-renderer").is_some() {
-        return Ok(false);
-    }
-    let _ = renderer::ask(&Request::Shutdown);
-    let deadline = Instant::now() + Duration::from_secs(8);
-    while platform::SingleInstance::acquire("rusted-bg-renderer").is_none() {
-        anyhow::ensure!(Instant::now() < deadline, "The wallpaper does not stop. Restart {SYSTEM} and try again.");
-        std::thread::sleep(Duration::from_millis(80));
-    }
-    Ok(true)
-}
-
-fn resume(exe: &Path, paths: &Paths) -> Result<()> {
-    let session = Session::load(paths);
-    if session.assignments.is_empty() {
-        return Ok(());
-    }
-    let state = DesiredState { assignments: session.assignments, playback: Settings::load(paths).playback, paused: session.paused };
-    let mut command = std::process::Command::new(exe);
-    command.arg("--renderer");
-    #[cfg(windows)]
-    {
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        std::os::windows::process::CommandExt::creation_flags(&mut command, CREATE_NO_WINDOW);
-    }
-    command.spawn().context("the wallpaper could not be started again")?;
-    let deadline = Instant::now() + Duration::from_secs(8);
-    while renderer::ask(&Request::SetState { state: state.clone() }).is_err() {
-        anyhow::ensure!(Instant::now() < deadline, "the wallpaper could not be started again");
-        std::thread::sleep(Duration::from_millis(80));
-    }
-    Ok(())
 }
 
 /// For files that something else, such as a virus scanner, holds for a moment.

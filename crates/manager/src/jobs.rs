@@ -114,7 +114,12 @@ impl Jobs {
                 })
                 .await
                 .map_err(|e| crate::update::explain(&e))
-                .and_then(|part| make_program(&part, &target).map(|()| target).map_err(|e| explain(&e)));
+                .and_then(|part| {
+                    tokio::task::block_in_place(|| crate::update::unpack(&part, target)).map_err(|e| {
+                        log::error!("cannot unpack the update: {e:#}");
+                        e.to_string()
+                    })
+                });
             sender.send(Event::UpdateDownloaded(result));
         });
     }
@@ -334,10 +339,4 @@ fn own_checksum() -> Option<String> {
     let mut hash = Sha256::new();
     std::io::copy(&mut std::fs::File::open(crate::update::program().ok()?).ok()?, &mut hash).ok()?;
     Some(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
-}
-
-fn make_program(part: &std::path::Path, target: &std::path::Path) -> std::io::Result<()> {
-    #[cfg(unix)]
-    std::fs::set_permissions(part, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
-    std::fs::rename(part, target)
 }

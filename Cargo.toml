@@ -36,7 +36,7 @@ resvg = { version = "0.45", default-features = false }
 rfd = { version = "0.17", default-features = false, features = ["common-controls-v6"] }
 tempfile = "3"
 raw-window-handle = "0.6"
-rustix = { version = "1", features = ["event", "process"] }
+rustix = { version = "1", features = ["event", "fs", "process"] }
 wayland-client = "0.31"
 wayland-backend = { version = "0.3", features = ["client_system"] }
 wayland-protocols = { version = "0.32", features = ["client", "unstable", "staging"] }

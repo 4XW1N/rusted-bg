@@ -18,6 +18,10 @@ pub fn file() -> Option<&'static str> {
     } else if cfg!(target_os = "linux") && std::env::var_os("APPIMAGE").is_some() {
         Some("Rusted_BG-x86_64.AppImage")
     } else {
+        #[cfg(target_os = "macos")]
+        if platform::install::bundle().is_some() {
+            return Some("Rusted_BG.dmg");
+        }
         None
     }
 }
@@ -44,7 +48,50 @@ pub struct Updates {
 
 /// The name of the download, without the `.part` it has until it is complete.
 pub fn download_name(update: &Update) -> String {
-    format!("{PREFIX}{}{}", update.version, if cfg!(windows) { ".exe" } else { ".AppImage" })
+    format!("{PREFIX}{}{}", update.version, if cfg!(windows) { ".exe" } else if cfg!(target_os = "macos") { ".dmg" } else { ".AppImage" })
+}
+
+/// Turns the verified download into something that can be started: the setup, or on a Mac the
+/// new app beside the old one.
+pub fn unpack(part: &Path, target: PathBuf) -> anyhow::Result<PathBuf> {
+    #[cfg(unix)]
+    std::fs::set_permissions(part, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+    std::fs::rename(part, &target)?;
+    #[cfg(target_os = "macos")]
+    let target = {
+        let staged = platform::install::stage(&target);
+        let _ = std::fs::remove_file(&target);
+        staged?
+    };
+    Ok(target)
+}
+
+/// Starts the new version, which waits for this window to close.
+fn start(path: &Path) -> anyhow::Result<()> {
+    // A copy that was never installed gets the usual setup, with its choices.
+    let mode = if cfg!(target_os = "macos") || crate::setup_is_installed() { "--update" } else { "--setup" };
+    #[cfg(target_os = "macos")]
+    let path = &platform::install::swap(path)?;
+    std::process::Command::new(path).arg(mode).spawn()?;
+    Ok(())
+}
+
+/// The first steps of a new version on a Mac: the old window closes, and the wallpaper changes to
+/// the new program.
+#[cfg(target_os = "macos")]
+pub fn take_over(window: &str, paths: &storage::Paths) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while platform::SingleInstance::acquire(window).is_none() && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(80));
+    }
+    let restarted = crate::restart::stop_renderer().and_then(|ran| match program() {
+        Ok(program) if ran => crate::restart::resume(&program, paths),
+        _ => Ok(()),
+    });
+    if let Err(e) = restarted {
+        log::warn!("the wallpaper still runs the old version: {e:#}");
+    }
+    log::info!("updated to version {}", shared::APP_VERSION);
 }
 
 pub fn explain(error: &Error) -> String {
@@ -72,6 +119,8 @@ pub fn clean(folder: &Path) {
             let _ = std::fs::remove_file(entry.path());
         }
     }
+    #[cfg(target_os = "macos")]
+    platform::install::clean();
 }
 
 impl App {
@@ -141,13 +190,11 @@ impl App {
             self.toast(ctx, format!("The update is ready, but {reason}. Choose “Restart to update” afterwards"));
             return;
         }
-        // A copy that was never installed gets the usual setup, with its choices.
-        let mode = if crate::setup_is_installed() { "--update" } else { "--setup" };
-        match std::process::Command::new(path).arg(mode).spawn() {
+        match start(path) {
             Ok(_) => ctx.send_viewport_cmd(ViewportCommand::Close),
             Err(e) => {
                 log::error!("cannot start {}: {e}", path.display());
-                let (update, e) = (update.clone(), e.to_string());
+                let (update, e) = (update.clone(), format!("{e:#}"));
                 self.toast_error(ctx, format!("The update could not be started. {e}"));
                 self.updates.state = State::Failed(update, e);
             }
@@ -158,6 +205,14 @@ impl App {
         match &self.updates.state {
             State::Available(update) | State::Failed(update, _) => {
                 let update = update.clone();
+                // Better known before the download than after it.
+                #[cfg(target_os = "macos")]
+                if let Err(e) = platform::install::prepare() {
+                    log::warn!("cannot update: {e:#}");
+                    self.toast_error(ctx, e.to_string());
+                    self.updates.state = State::Failed(update, e.to_string());
+                    return;
+                }
                 self.jobs.download_update(self.paths.downloads(), update.clone());
                 self.updates.state = State::Downloading(update, 0.0);
             }

@@ -17,6 +17,7 @@ mod licenses;
 mod link;
 mod pages;
 mod preview;
+mod restart;
 #[cfg(any(windows, target_os = "linux"))]
 mod setup;
 mod theme;
@@ -37,8 +38,7 @@ pub struct Options {
     pub capture: Option<PathBuf>,
     #[cfg(any(windows, target_os = "linux"))]
     setup: Option<setup::Mode>,
-    /// The setup was started by the app to replace it, and needs no clicks.
-    #[cfg(any(windows, target_os = "linux"))]
+    /// Started by the old version of the app to replace it, and needs no clicks.
     update: bool,
 }
 
@@ -60,9 +60,11 @@ fn options() -> Options {
             "--capture" => options.capture = args.next().map(PathBuf::from),
             #[cfg(any(windows, target_os = "linux"))]
             "--setup" => options.setup = Some(setup::Mode::Install),
-            #[cfg(any(windows, target_os = "linux"))]
             "--update" => {
-                options.setup = Some(setup::Mode::Install);
+                #[cfg(any(windows, target_os = "linux"))]
+                {
+                    options.setup = Some(setup::Mode::Install);
+                }
                 options.update = true;
             }
             #[cfg(any(windows, target_os = "linux"))]
@@ -116,6 +118,10 @@ fn main() {
         return open(title, viewport, Box::new(move |cc| Ok(Box::new(setup::Setup::new(cc, mode, update)?))));
     }
     let name = if options.demo { "rusted-bg-manager-demo" } else { "rusted-bg-manager" };
+    #[cfg(target_os = "macos")]
+    if options.update {
+        update::take_over(name, &paths);
+    }
     let Some(_instance) = platform::SingleInstance::acquire(name) else {
         return fail("Rusted BG is already open.");
     };
