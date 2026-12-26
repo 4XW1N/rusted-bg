@@ -36,6 +36,8 @@ public final class MainActivity extends Activity {
     /** What moves in when the menu appears, from top to bottom. */
     private final List<View> parts = new ArrayList<>();
     private String shownState;
+    private View updateRow;
+    private TextView updateTitle, updateHelp, versionHelp;
     private boolean resumed, scrolling;
     private final Runnable settled = () -> { scrolling = false; runHero(); };
 
@@ -101,16 +103,21 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
-        String state = Ui.active(this) + " " + Look.store(this).getLong("changed", 0);
+        String state = Ui.active(this) + " " + Look.store(this).getLong("changed", 0)
+            + " " + Look.store(this).getBoolean(Look.VIDEO_STOPPED, false);
         if (!state.equals(shownState)) fill();
         shownState = state;
         runHero();
+        Update.listener = this::showUpdate;
+        showUpdate();
+        Update.checkInTime(this);
     }
 
     @Override
     protected void onPause() {
         resumed = false;
         runHero();
+        Update.listener = null;
         super.onPause();
     }
 
@@ -147,6 +154,11 @@ public final class MainActivity extends Activity {
         page.addView(top, new LinearLayout.LayoutParams(-1, Ui.dp(this, 400)));
         parts.add(top);
 
+        updateTitle = Ui.text(this, "", 15, Ui.TEXT, true);
+        updateHelp = Ui.text(this, "", 13, Ui.MUTED, false);
+        updateRow = row(R.drawable.download, updateTitle, updateHelp, v -> Update.install(this));
+        addRow(updateRow, gap);
+
         TextView title = Ui.text(this, "Wallpapers", 18, Ui.TEXT, true);
         title.setPadding(0, gap * 2, 0, 0);
         page.addView(title);
@@ -173,12 +185,41 @@ public final class MainActivity extends Activity {
         page.addView(grid);
 
         if (!video) {
-            View own = ownVideo();
-            LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(-1, -2);
-            at.topMargin = gap;
-            page.addView(own, at);
-            parts.add(own);
+            addRow(row(R.drawable.video, Ui.text(this, "Use your own video", 15, Ui.TEXT, true),
+                Ui.text(this, "It loops without sound and fills the screen.", 13, Ui.MUTED, false), v -> pickVideo()), gap);
         }
+
+        versionHelp = Ui.text(this, "", 13, Ui.MUTED, false);
+        addRow(row(0, Ui.text(this, "Version " + Update.installed(this), 15, Ui.TEXT, true), versionHelp, v -> Update.check(this)), gap);
+        showUpdate();
+    }
+
+    private void addRow(View row, int gap) {
+        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(-1, -2);
+        at.topMargin = gap;
+        page.addView(row, at);
+        parts.add(row);
+    }
+
+    private void showUpdate() {
+        String title = null, help = "", version = "Tap to look for updates";
+        switch (Update.state) {
+            case CHECKING -> version = "Looking for updates\u2026";
+            case CURRENT -> version = "This is the newest version";
+            case CHECK_FAILED -> version = Update.problem;
+            case AVAILABLE -> { title = "Update to " + Update.version; help = "Tap to download and install it"; }
+            case DOWNLOADING -> { title = "Updating to " + Update.version; help = "Downloading, " + Update.percent + "%"; }
+            case INSTALLING -> { title = "Installing " + Update.version; help = "If Android asks, allow it. Tap to try again"; }
+            case FAILED -> { title = "Try the update again"; help = Update.problem; }
+            default -> { }
+        }
+        updateRow.setVisibility(title == null ? View.GONE : View.VISIBLE);
+        if (title != null) {
+            updateTitle.setText(title);
+            updateHelp.setText(help);
+            version = "Version " + Update.version + " is available";
+        }
+        versionHelp.setText(version);
     }
 
     private FrameLayout rounded() {
@@ -203,7 +244,8 @@ public final class MainActivity extends Activity {
         ImageView picture = new ImageView(this);
         picture.setScaleType(ImageView.ScaleType.CENTER_CROP);
         frame.addView(picture, new FrameLayout.LayoutParams(-1, -1));
-        heroText(frame, "On your screen now", "Your video", "Change video", v -> pickVideo());
+        boolean stopped = Look.store(this).getBoolean(Look.VIDEO_STOPPED, false);
+        heroText(frame, stopped ? "This video can't be played right now" : "On your screen now", "Your video", "Change video", v -> pickVideo());
         new Thread(() -> {
             MediaMetadataRetriever reader = new MediaMetadataRetriever();
             try {
@@ -256,22 +298,24 @@ public final class MainActivity extends Activity {
         return card;
     }
 
-    private View ownVideo() {
+    private View row(int picture, TextView title, TextView help, View.OnClickListener run) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         int pad = Ui.dp(this, 16);
         row.setPadding(pad, pad, pad, pad);
         row.setBackground(Ui.touchable(this, Ui.box(this, Ui.SURFACE, Ui.BORDER, 12)));
-        ImageView icon = new ImageView(this);
-        icon.setImageResource(R.drawable.video);
-        row.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24)));
+        if (picture != 0) {
+            ImageView icon = new ImageView(this);
+            icon.setImageResource(picture);
+            row.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24)));
+        }
         LinearLayout lines = new LinearLayout(this);
         lines.setOrientation(LinearLayout.VERTICAL);
-        lines.setPadding(pad, 0, 0, 0);
-        lines.addView(Ui.text(this, "Use your own video", 15, Ui.TEXT, true));
-        lines.addView(Ui.text(this, "It loops without sound and fills the screen.", 13, Ui.MUTED, false));
+        if (picture != 0) lines.setPadding(pad, 0, 0, 0);
+        lines.addView(title);
+        lines.addView(help);
         row.addView(lines, new LinearLayout.LayoutParams(0, -2, 1f));
-        row.setOnClickListener(v -> pickVideo());
+        row.setOnClickListener(run);
         Ui.pressable(row);
         return row;
     }

@@ -4,21 +4,31 @@ use anyhow::{Context, Result};
 use platform::install;
 use shared::ipc::{DesiredState, Request};
 use std::fs;
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use storage::{Paths, Session, Settings};
 
-pub const LICENSE: &str = include_str!("../../../../LICENSE");
-pub const THIRD_PARTY: &str = include_str!("../../../../THIRD-PARTY-LICENSES.txt");
-const EXE: &str = "rusted-bg.exe";
+const EXE: &str = if cfg!(windows) { "rusted-bg.exe" } else { "Rusted_BG.AppImage" };
+const SYSTEM: &str = if cfg!(windows) { "Windows" } else { "the computer" };
 const NOTICES: &str = "LICENSES.txt";
 
-pub fn licenses() -> String {
-    format!("Rusted BG\n\n{LICENSE}\n\n{THIRD_PARTY}").replace("\r\n", "\n").replace('\n', "\r\n")
+/// The file to copy: this program, or the AppImage that contains it.
+pub fn this_program() -> Result<PathBuf> {
+    #[cfg(windows)]
+    return Ok(std::env::current_exe()?);
+    #[cfg(not(windows))]
+    Ok(platform::program_path()?)
+}
+
+/// `~/.local/opt/rusted-bg`, on the same drive as the settings and writable without a password.
+#[cfg(not(windows))]
+pub fn folder() -> Result<PathBuf> {
+    let home = std::env::var_os("HOME").map(PathBuf::from).filter(|h| h.is_absolute()).context("$HOME is not set")?;
+    Ok(home.join(".local/opt").join(shared::APP_ID))
 }
 
 /// `%LOCALAPPDATA%\Programs\Rusted BG`, the usual place for per-user programs.
+#[cfg(windows)]
 pub fn folder() -> Result<PathBuf> {
     let base = std::env::var_os("LOCALAPPDATA").context("%LOCALAPPDATA% is not set")?;
     Ok(PathBuf::from(base).join("Programs").join("Rusted BG"))
@@ -32,7 +42,12 @@ fn same_file(a: &Path, b: &Path) -> bool {
 }
 /// True when this process runs from the installed copy.
 pub fn is_installed_copy() -> bool {
-    matches!((std::env::current_exe(), installed_exe()), (Ok(me), Ok(exe)) if same_file(&me, &exe))
+    matches!((this_program(), installed_exe()), (Ok(me), Ok(exe)) if same_file(&me, &exe))
+}
+/// True for a downloaded copy. On Linux only the AppImage can be installed: a program from a
+/// package or a build folder has files beside it.
+pub fn can_install() -> bool {
+    (cfg!(windows) || std::env::var_os("APPIMAGE").is_some()) && !is_installed_copy()
 }
 pub fn window_is_open() -> bool {
     platform::SingleInstance::acquire("rusted-bg-manager").is_none()
@@ -54,7 +69,7 @@ fn stop_renderer() -> Result<bool> {
     let _ = renderer::ask(&Request::Shutdown);
     let deadline = Instant::now() + Duration::from_secs(8);
     while platform::SingleInstance::acquire("rusted-bg-renderer").is_none() {
-        anyhow::ensure!(Instant::now() < deadline, "The wallpaper does not stop. Restart Windows and try again.");
+        anyhow::ensure!(Instant::now() < deadline, "The wallpaper does not stop. Restart {SYSTEM} and try again.");
         std::thread::sleep(Duration::from_millis(80));
     }
     Ok(true)
@@ -66,8 +81,14 @@ fn resume(exe: &Path, paths: &Paths) -> Result<()> {
         return Ok(());
     }
     let state = DesiredState { assignments: session.assignments, playback: Settings::load(paths).playback, paused: session.paused };
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    std::process::Command::new(exe).arg("--renderer").creation_flags(CREATE_NO_WINDOW).spawn().context("the wallpaper could not be started again")?;
+    let mut command = std::process::Command::new(exe);
+    command.arg("--renderer");
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::os::windows::process::CommandExt::creation_flags(&mut command, CREATE_NO_WINDOW);
+    }
+    command.spawn().context("the wallpaper could not be started again")?;
     let deadline = Instant::now() + Duration::from_secs(8);
     while renderer::ask(&Request::SetState { state: state.clone() }).is_err() {
         anyhow::ensure!(Instant::now() < deadline, "the wallpaper could not be started again");
@@ -114,7 +135,16 @@ fn move_away(exe: &Path) -> Result<PathBuf> {
     result.with_context(|| format!("cannot replace {}", exe.display()))
 }
 
+/// A running program can simply be replaced here: it keeps the old file until it ends.
+#[cfg(not(windows))]
+fn place_program(bytes: &[u8], exe: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    place(bytes, exe)?;
+    fs::set_permissions(exe, fs::Permissions::from_mode(0o755)).context("cannot make the program executable")
+}
+
 /// Puts the new program in place, or leaves the old one there.
+#[cfg(windows)]
 fn place_program(bytes: &[u8], exe: &Path) -> Result<()> {
     if !exe.exists() {
         return place(bytes, exe);
@@ -148,17 +178,17 @@ pub fn install(choices: Choices, report: &dyn Fn(&'static str, f32)) -> Result<(
     let exe = installed_exe()?;
     let folder = folder()?;
     report("Preparing", 0.0);
-    let program = fs::read(std::env::current_exe()?).context("cannot read this program")?;
+    let program = fs::read(this_program()?).context("cannot read this program")?;
     let was_running = stop_renderer()?;
 
     report("Copying Rusted BG", 0.2);
     let copied = fs::create_dir_all(&folder).with_context(|| format!("cannot create {}", folder.display())).and_then(|()| if is_installed_copy() { Ok(()) } else { place_program(&program, &exe) });
     if copied.is_err() && was_running {
         // Give the wallpaper back before reporting the problem.
-        let _ = resume(&std::env::current_exe()?, &paths);
+        let _ = resume(&this_program()?, &paths);
     }
     copied?;
-    place(licenses().as_bytes(), &folder.join(NOTICES))?;
+    place(crate::licenses::text().as_bytes(), &folder.join(NOTICES))?;
 
     report("Adding shortcuts", 0.6);
     install::create_shortcut(&install::start_menu_shortcut()?, &exe, "Live wallpapers for your desktop")?;
@@ -166,7 +196,7 @@ pub fn install(choices: Choices, report: &dyn Fn(&'static str, f32)) -> Result<(
         install::create_shortcut(&install::desktop_shortcut()?, &exe, "Live wallpapers for your desktop")?;
     }
 
-    report("Registering with Windows", 0.75);
+    report(if cfg!(windows) { "Registering with Windows" } else { "Adding the icon" }, 0.75);
     install::register(&exe, shared::APP_VERSION, (program.len() / 1024) as u32)?;
     let mut settings = Settings::load(&paths);
     platform::autostart::set(choices.startup.then_some((exe.as_path(), "--restore")))?;
@@ -195,6 +225,17 @@ fn remove_leftovers() {
     }
 }
 
+#[cfg(windows)]
+fn data_folders() -> Result<[PathBuf; 2]> {
+    let var = |name| std::env::var_os(name).map(PathBuf::from).with_context(|| format!("%{name}% is not set"));
+    Ok([var("APPDATA")?.join("RustedBG"), var("LOCALAPPDATA")?.join("RustedBG")])
+}
+#[cfg(not(windows))]
+fn data_folders() -> Result<[PathBuf; 2]> {
+    let paths = Paths::system()?;
+    Ok([paths.config, paths.data])
+}
+
 pub fn uninstall(choices: Choices, report: &dyn Fn(&'static str, f32)) -> Result<()> {
     report("Stopping the wallpaper", 0.0);
     stop_renderer()?;
@@ -216,8 +257,7 @@ pub fn uninstall(choices: Choices, report: &dyn Fn(&'static str, f32)) -> Result
 
     if choices.delete_data {
         report("Deleting wallpapers and settings", 0.75);
-        let var = |name| std::env::var_os(name).map(PathBuf::from).with_context(|| format!("%{name}% is not set"));
-        for dir in [var("APPDATA")?.join("RustedBG"), var("LOCALAPPDATA")?.join("RustedBG")] {
+        for dir in data_folders()? {
             match fs::remove_dir_all(&dir) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e).with_context(|| format!("cannot delete {}", dir.display())),
                 _ => {}
@@ -254,11 +294,5 @@ mod tests {
         });
         assert!(freed.is_ok());
         assert!(patiently(Duration::from_millis(200), || Err(denied())).is_err());
-    }
-
-    #[test]
-    fn licenses_include_both_parts() {
-        let text = licenses();
-        assert!(text.contains("MIT License") && text.contains("4XW1N") && text.len() > 100_000);
     }
 }

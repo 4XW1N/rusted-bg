@@ -20,3 +20,7 @@ url.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+
+# Built in, because distributions ship different OpenSSL versions.
+[target.'cfg(target_os = "linux")'.dependencies]
+reqwest = { workspace = true, features = ["native-tls-vendored"] }

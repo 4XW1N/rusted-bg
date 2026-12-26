@@ -1,17 +1,11 @@
-use crate::{explain, init_thread, open_stream};
+use crate::system::{explain, init_thread, open_stream};
+use crate::{brightness, VideoInfo};
 use anyhow::{anyhow, bail, Context, Result};
 use image::RgbaImage;
 use std::path::Path;
 use windows::core::{Interface, GUID};
 use windows::Win32::Media::MediaFoundation::*;
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct VideoInfo {
-    pub width: u32,
-    pub height: u32,
-    pub duration_seconds: f64,
-}
 
 const VIDEO: u32 = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
 
@@ -90,15 +84,6 @@ fn read(stream: &IMFByteStream, max: (u32, u32)) -> Result<(VideoInfo, RgbaImage
 
 fn unpack(value: u64) -> (u32, u32) {
     ((value >> 32) as u32, value as u32)
-}
-
-fn brightness(picture: &RgbaImage) -> u32 {
-    let (sum, count) = picture
-        .as_raw()
-        .chunks_exact(4)
-        .step_by(37)
-        .fold((0u64, 0u64), |(s, n), p| (s + p[0] as u64 + p[1] as u64 + p[2] as u64, n + 3));
-    (sum / count.max(1)) as u32
 }
 
 unsafe fn copy_frame(sample: &IMFSample, width: u32, height: u32) -> Result<RgbaImage> {

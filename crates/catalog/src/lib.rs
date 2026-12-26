@@ -7,10 +7,12 @@ mod client;
 mod download;
 pub mod loopback;
 mod manifest;
+mod update;
 
 pub use client::{Client, Fetched, Freshness};
 pub use download::{Download, Progress};
 pub use manifest::{parse, Catalog, Item, SCHEMA_VERSION};
+pub use update::Update;
 pub use url::Url;
 
 #[derive(Debug, thiserror::Error)]

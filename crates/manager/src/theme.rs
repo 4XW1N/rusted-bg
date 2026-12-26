@@ -47,18 +47,28 @@ pub fn meta() -> FontId {
     FontId::proportional(12.0)
 }
 
-/// Uses the Segoe UI fonts installed with Windows; they may not be redistributed.
+/// Uses the Segoe UI fonts installed with Windows, which may not be redistributed. The
+/// AppImage and the Mac app bring Inter along.
 fn fonts() -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
     let fallback = fonts.families[&FontFamily::Proportional].clone();
-    let dir = std::env::var_os("WINDIR").map_or_else(|| "C:\\Windows".into(), std::path::PathBuf::from).join("Fonts");
+    #[cfg(windows)]
+    let (dir, files) = {
+        let windows = std::env::var_os("WINDIR").map_or_else(|| "C:\\Windows".into(), std::path::PathBuf::from);
+        (windows.join("Fonts"), ["segoeui.ttf", "seguisb.ttf"])
+    };
+    #[cfg(unix)]
+    let (dir, files) = {
+        let dir = platform::bundled("share/fonts/inter").unwrap_or_else(|| "/usr/share/fonts/opentype/inter".into());
+        (dir, ["Inter-Regular.otf", "Inter-SemiBold.otf"])
+    };
     let mut load = |name: &str, file: &str| {
         let bytes = std::fs::read(dir.join(file)).ok()?;
         fonts.font_data.insert(name.into(), Arc::new(FontData::from_owned(bytes)));
         Some(name.to_owned())
     };
-    let regular = load("segoe", "segoeui.ttf");
-    let bold = load("segoe-semibold", "seguisb.ttf").or_else(|| regular.clone());
+    let regular = load("interface", files[0]);
+    let bold = load("interface-semibold", files[1]).or_else(|| regular.clone());
     for (family, first) in [(FontFamily::Proportional, regular), (semibold(), bold)] {
         fonts.families.insert(family, first.into_iter().chain(fallback.iter().cloned()).collect());
     }

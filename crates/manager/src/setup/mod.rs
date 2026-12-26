@@ -14,9 +14,26 @@ use shared::{ProcParams, ShaderId};
 use std::path::Path;
 use std::sync::mpsc;
 use steps::Choices;
-pub use steps::{is_installed_copy, licenses};
+pub use steps::{can_install, is_installed_copy};
+
+#[cfg(windows)]
+mod words {
+    pub const STARTUP: &str = "Start with Windows";
+    pub const FOUND: &str = "You can find it in the Start menu.";
+    pub const REMOVE: &str = "Your wallpaper stops and Windows shows its own background again.";
+    pub const ABOUT: &str = "Live wallpapers for your Windows desktop";
+}
+#[cfg(not(windows))]
+mod words {
+    pub const STARTUP: &str = "Start when I sign in";
+    pub const FOUND: &str = "You can find it in your app menu. The downloaded file is no longer needed.";
+    pub const REMOVE: &str = "Your wallpaper stops and the desktop shows its own background again.";
+    pub const ABOUT: &str = "Live wallpapers for your Linux desktop";
+}
 
 pub const SIZE: (f32, f32) = (880.0, 620.0);
+/// How long an update waits for the app window to close, in seconds.
+const PATIENCE: f32 = 20.0;
 const LOGO: f32 = 132.0;
 /// Where the risen sun stands in the scene, as a share of the window height.
 const SUN: f32 = 0.425;
@@ -56,6 +73,9 @@ pub struct Setup {
     sun: f32,
     /// The app window has to be closed first.
     blocked: bool,
+    /// Installs and opens the app without a click.
+    automatic: bool,
+    asked: f64,
 }
 
 fn ease_out(t: f32) -> f32 {
@@ -67,14 +87,16 @@ fn ease_both(t: f32) -> f32 {
 }
 
 impl Setup {
-    pub fn new(cc: &eframe::CreationContext<'_>, mode: Mode) -> anyhow::Result<Self> {
-        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    pub fn new(cc: &eframe::CreationContext<'_>, mode: Mode, automatic: bool) -> anyhow::Result<Self> {
         let ctx = &cc.egui_ctx;
         install(ctx);
+        #[cfg(windows)]
+        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        #[cfg(windows)]
         if let Ok(RawWindowHandle::Win32(handle)) = cc.window_handle().map(|h| h.as_raw()) {
             chrome::install(handle.hwnd.get(), ctx, SIZE);
         }
-        let state = cc.wgpu_render_state.as_ref().ok_or_else(|| anyhow::anyhow!("DirectX 12 is not available"))?;
+        let state = cc.wgpu_render_state.as_ref().ok_or_else(|| anyhow::anyhow!("{} is not available", crate::GRAPHICS))?;
         let previous = platform::install::registered_version();
         let installed = previous.is_some();
         Ok(Self {
@@ -95,6 +117,8 @@ impl Setup {
             last: 0.0,
             sun: if mode == Mode::Install { 0.0 } else { 1.0 },
             blocked: false,
+            automatic,
+            asked: 0.0,
         })
     }
 
@@ -116,6 +140,34 @@ impl Setup {
             let result = if mode == Mode::Install { steps::install(choices, &report) } else { steps::uninstall(choices, &report) };
             send(result.map_or_else(|e| Event::Failed(format!("{e:#}")), |()| Event::Done));
         });
+    }
+
+    /// An update runs by itself. When something is in the way, the usual screen takes over.
+    fn proceed(&mut self, ctx: &Context, time: f64, age: f32, since: Option<f32>) {
+        if !self.automatic {
+            return;
+        }
+        match self.state {
+            State::Ready if age > PATIENCE => self.automatic = false,
+            State::Ready if age > 1.6 && time - self.asked > 0.3 => {
+                self.asked = time;
+                self.start(ctx);
+            }
+            State::Failed(_) => self.automatic = false,
+            State::Done if since.is_some_and(|s| s > 1.4) => {
+                self.automatic = false;
+                self.open_app(ctx);
+            }
+            _ => {}
+        }
+        ctx.request_repaint_after(std::time::Duration::from_millis(100));
+    }
+
+    fn open_app(&mut self, ctx: &Context) {
+        match steps::installed_exe().and_then(|exe| Ok(std::process::Command::new(exe).spawn()?)) {
+            Ok(_) => ctx.send_viewport_cmd(ViewportCommand::Close),
+            Err(e) => self.state = State::Failed(format!("{e:#}")),
+        }
     }
 
     fn receive(&mut self) {
@@ -202,7 +254,11 @@ impl Setup {
         if widgets::caption_button(ui, bar, 1.0, Icon::Close, "Close", true, false) {
             ui.ctx().send_viewport_cmd(ViewportCommand::Close);
         }
+        #[cfg(target_os = "linux")]
+        chrome::fixed_frame(ui, Rect::from_min_max(bar.min, pos2(bar.right() - 2.0 * widgets::CAPTION_BUTTON, bar.bottom())));
+        #[cfg(windows)]
         let scale = ui.ctx().pixels_per_point();
+        #[cfg(windows)]
         chrome::set_regions(chrome::Regions {
             height: (TITLE_BAR * scale) as i32,
             buttons_left: ((bar.right() - 2.0 * widgets::CAPTION_BUTTON) * scale) as i32,
@@ -212,7 +268,7 @@ impl Setup {
 
     fn options(&mut self, ui: &mut Ui) {
         let mut items: Vec<(&str, &mut bool)> = if self.mode == Mode::Install {
-            vec![("Desktop shortcut", &mut self.choices.desktop), ("Start with Windows", &mut self.choices.startup)]
+            vec![("Desktop shortcut", &mut self.choices.desktop), (words::STARTUP, &mut self.choices.startup)]
         } else {
             vec![("Also delete my library, downloads and settings", &mut self.choices.delete_data)]
         };
@@ -261,16 +317,23 @@ impl Setup {
                 (_, true) => close(),
                 _ => {}
             }
+        } else if self.automatic {
+            line(ui, &format!("Updating to {}", shared::APP_VERSION), heading(), TEXT);
+            let step = match self.state {
+                State::Working(step, _) => step,
+                State::Done => "Opening Rusted BG",
+                _ => "Waiting for the app to close",
+            };
+            line(ui, step, body(), MUTED);
+            ui.add_space(18.0);
+            widgets::progress(ui, Some(self.sun), 320.0);
         } else if self.finished.is_some() {
             if install {
                 line(ui, "Rusted BG is ready", heading(), TEXT);
-                line(ui, "You can find it in the Start menu.", body(), MUTED);
+                line(ui, words::FOUND, body(), MUTED);
                 ui.add_space(14.0);
                 if Self::buttons(ui, ("Open Rusted BG", Kind::Primary), None).0 {
-                    match steps::installed_exe().and_then(|exe| Ok(std::process::Command::new(exe).spawn()?)) {
-                        Ok(_) => close(),
-                        Err(e) => self.state = State::Failed(format!("{e:#}")),
-                    }
+                    self.open_app(&ctx);
                 }
             } else {
                 line(ui, "Rusted BG is removed", heading(), TEXT);
@@ -284,8 +347,8 @@ impl Setup {
             let previous = self.previous.clone();
             let update = previous.as_deref();
             let (title, text) = match (install, update) {
-                (false, _) => ("Remove Rusted BG?", "Your wallpaper stops and Windows shows its own background again.".to_owned()),
-                (true, None) => ("Rusted BG", "Live wallpapers for your Windows desktop".to_owned()),
+                (false, _) => ("Remove Rusted BG?", words::REMOVE.to_owned()),
+                (true, None) => ("Rusted BG", words::ABOUT.to_owned()),
                 (true, Some(v)) if v == shared::APP_VERSION => ("Rusted BG", format!("Version {v} is already installed")),
                 (true, Some(v)) => ("Update Rusted BG", format!("From version {v} to {}. Your library and settings stay.", shared::APP_VERSION)),
             };
@@ -313,7 +376,7 @@ impl Setup {
                 close();
             } else if second {
                 let open = |exe: &Path, args: &[&str]| std::process::Command::new(exe).args(args).spawn();
-                let result = if secondary == "Open Rusted BG" { steps::installed_exe().and_then(|e| Ok(open(&e, &[])?)) } else { std::env::current_exe().and_then(|e| open(&e, &["--portable"])).map_err(Into::into) };
+                let result = if secondary == "Open Rusted BG" { steps::installed_exe().and_then(|e| Ok(open(&e, &[])?)) } else { steps::this_program().and_then(|e| Ok(open(&e, &["--portable"])?)) };
                 match result {
                     Ok(_) => close(),
                     Err(e) => self.state = State::Failed(format!("{e:#}")),
@@ -339,6 +402,7 @@ impl eframe::App for Setup {
         let opened = *self.opened.get_or_insert(time);
         let age = (time - opened) as f32;
         let since = self.finished.map(|t| (time - t) as f32);
+        self.proceed(&ctx, time, age, since);
         if age < 2.4 || since.is_some_and(|s| s < 2.0) {
             ctx.request_repaint();
         }

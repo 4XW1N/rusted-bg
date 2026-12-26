@@ -1,4 +1,4 @@
-use crate::init_thread;
+use crate::system::init_thread;
 use anyhow::{ensure, Context, Result};
 use image::RgbaImage;
 use std::path::Path;

@@ -14,7 +14,7 @@ struct Logger {
 impl log::Log for Logger {
     fn enabled(&self, metadata: &log::Metadata) -> bool {
         // Graphics libraries are chatty below warnings.
-        let ours = ["manager", "rusted_bg", "media", "storage", "catalog", "platform", "procedural"];
+        let ours = ["manager", "renderer", "rusted_bg", "media", "storage", "catalog", "platform", "procedural"];
         metadata.level() <= log::Level::Warn || ours.iter().any(|o| metadata.target().starts_with(o))
     }
     fn log(&self, record: &log::Record) {

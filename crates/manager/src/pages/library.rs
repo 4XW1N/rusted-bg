@@ -143,11 +143,10 @@ impl App {
             progress: None,
         };
         let thumb = self.thumbs.entry(entry, Size::Card);
-        let behind = if model.selected { ACCENT } else { BACKGROUND };
         let hover = ui.interact(rect, Id::unique(("hover", &entry.id)), Sense::hover());
         let play = !missing && self.rests_on(ui, &entry.id, &hover);
         let moving = if play { moving(entry) } else { None };
-        let response = widgets::card(ui, rect, &model, |ui, rect, radius| self.art(ui, rect, radius, thumb, moving.as_ref(), behind));
+        let response = widgets::card(ui, rect, &model, |ui, rect, radius| self.art(ui, rect, radius, thumb, moving.as_ref(), BACKGROUND));
         if response.favorite {
             self.toggle_favorite(&ctx, &entry.id);
         } else if response.card.double_clicked() {

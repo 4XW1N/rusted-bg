@@ -26,11 +26,12 @@ impl App {
             self.catalog_settings(ui);
             self.storage_settings(ui);
             self.interface_settings(ui);
+        self.update_settings(ui);
             let text = format!("Rusted BG {}. Settings are kept in {}", shared::APP_VERSION, self.paths.config.display());
             widgets::label(ui, text, meta(), MUTED);
             if widgets::button(ui, None, "Licences", Kind::Secondary).clicked() {
                 let file = self.paths.data.join("LICENSES.txt");
-                let opened = std::fs::write(&file, crate::setup::licenses()).map_err(anyhow::Error::from).and_then(|()| platform::install::open_file(&file));
+                let opened = std::fs::write(&file, crate::licenses::text()).map_err(anyhow::Error::from).and_then(|()| platform::install::open_file(&file));
                 if let Err(e) = opened {
                     self.toast_error(ui.ctx(), format!("The licences could not be opened: {e:#}"));
                 }
@@ -132,18 +133,19 @@ impl App {
     }
 
     fn startup_settings(&mut self, ui: &mut Ui) {
+        const START: &str = if cfg!(windows) { "Start with Windows" } else { "Start after signing in" };
         let ctx = ui.ctx().clone();
         group(ui, "Startup", |ui| {
             let help = if self.demo { "Not available in demo mode." } else { "Shows your wallpaper after signing in, without opening this window." };
             let demo = self.demo;
-            row(ui, "Start with Windows", help, |ui| {
+            row(ui, START, help, |ui| {
                 ui.add_enabled_ui(!demo, |ui| {
-                    if toggle(ui, &mut self.settings.start_with_windows, "Start with Windows").changed() {
+                    if toggle(ui, &mut self.settings.start_with_windows, START).changed() {
                         let path = renderer_path();
                         let command = self.settings.start_with_windows.then_some((path.as_path(), "--restore"));
                         if let Err(e) = platform::autostart::set(command) {
                             self.settings.start_with_windows = !self.settings.start_with_windows;
-                            self.toast_error(&ctx, format!("Windows did not accept the startup entry: {e:#}"));
+                            self.toast_error(&ctx, format!("The startup entry could not be changed: {e:#}"));
                         }
                         self.settings_changed(&ctx);
                     }
@@ -246,7 +248,7 @@ impl App {
     fn interface_settings(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         group(ui, "Interface", |ui| {
-            row(ui, "Size", "In addition to the Windows display scale.", |ui| {
+            row(ui, "Size", "In addition to the display scale of the system.", |ui| {
                 let options = [0.8f32, 0.9, 1.0, 1.1, 1.25, 1.5].map(|s| (s, format!("{:.0}%", s * 100.0)));
                 if widgets::dropdown(ui, "Interface size", &mut self.settings.ui_scale, &options, 120.0) {
                     self.settings_changed(&ctx);

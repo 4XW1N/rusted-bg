@@ -9,7 +9,8 @@ use sha2::{Digest, Sha256};
 use shared::{Content, ProcParams, ShaderId};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{mpsc, Arc, Condvar, Mutex};
+use std::sync::{mpsc, Arc, Condvar, Mutex, Weak};
+use std::time::Duration;
 use storage::LibraryEntry;
 use tokio::sync::Semaphore;
 use url::Url;
@@ -55,6 +56,27 @@ pub enum Thumb {
 
 type Queue = Arc<(Mutex<Option<Vec<Job>>>, Condvar)>;
 
+/// How long the workers keep their graphics device after the last thumbnail.
+const IDLE: Duration = Duration::from_secs(5);
+
+/// The graphics device of the workers, made when a shader needs a thumbnail. It is not the
+/// window's: wgpu ends the program when another thread submits work while a window resizes.
+#[derive(Default)]
+struct Studio(Mutex<Weak<Engine>>);
+
+impl Studio {
+    fn engine(&self) -> anyhow::Result<Arc<Engine>> {
+        let mut shared = self.0.lock().unwrap();
+        if let Some(engine) = shared.upgrade() {
+            return Ok(engine);
+        }
+        let (_, device, queue) = procedural::create_device(&procedural::create_instance())?;
+        let engine = Arc::new(Engine::new(device, queue, wgpu::TextureFormat::Rgba8Unorm));
+        *shared = Arc::downgrade(&engine);
+        Ok(engine)
+    }
+}
+
 pub struct Thumbs {
     slots: HashMap<String, Slot>,
     queue: Queue,
@@ -67,18 +89,19 @@ pub struct Thumbs {
 }
 
 impl Thumbs {
-    pub fn new(ctx: &egui::Context, cache: PathBuf, device: wgpu::Device, queue: wgpu::Queue) -> Self {
+    pub fn new(ctx: &egui::Context, cache: PathBuf) -> Self {
         let _ = std::fs::create_dir_all(&cache);
         let jobs: Queue = Arc::new((Mutex::new(Some(Vec::new())), Condvar::new()));
         let (sender, done) = mpsc::channel();
-        let engine = Arc::new(Engine::new(device, queue, wgpu::TextureFormat::Rgba8Unorm));
+        let studio = Arc::new(Studio::default());
         // Two workers keep the rest of the processor free while a large library is scanned.
         for _ in 0..2 {
-            let (jobs, sender, ctx, cache, engine) = (jobs.clone(), sender.clone(), ctx.clone(), cache.clone(), engine.clone());
+            let (jobs, sender, ctx, cache, studio) = (jobs.clone(), sender.clone(), ctx.clone(), cache.clone(), studio.clone());
             std::thread::spawn(move || {
                 let _ = media::init_thread();
-                while let Some(job) = next(&jobs) {
-                    let picture = produce(&job, &cache, &engine);
+                let mut engine = None;
+                while let Some(job) = next(&jobs, &mut engine) {
+                    let picture = produce(&job, &cache, &studio, &mut engine);
                     if let Err(e) = &picture {
                         log::warn!("no thumbnail for {}: {e:#}", job.key);
                     }
@@ -216,17 +239,29 @@ impl Drop for Thumbs {
 }
 
 /// The newest request first: it is the one on screen after fast scrolling.
-fn next(queue: &Queue) -> Option<Job> {
+/// Lets go of `engine` when there is nothing to do for a while.
+fn next(queue: &Queue, engine: &mut Option<Arc<Engine>>) -> Option<Job> {
     let mut jobs = queue.0.lock().unwrap();
     loop {
         if let Some(job) = jobs.as_mut()?.pop() {
             return Some(job);
         }
-        jobs = queue.1.wait(jobs).unwrap();
+        if engine.is_none() {
+            jobs = queue.1.wait(jobs).unwrap();
+            continue;
+        }
+        let (guard, waited) = queue.1.wait_timeout(jobs, IDLE).unwrap();
+        jobs = guard;
+        if waited.timed_out() && jobs.as_ref().is_some_and(|j| j.is_empty()) {
+            // Freeing a device takes a moment, and the window needs the lock.
+            drop(jobs);
+            *engine = None;
+            jobs = queue.0.lock().unwrap();
+        }
     }
 }
 
-fn produce(job: &Job, cache: &Path, engine: &Engine) -> anyhow::Result<RgbaImage> {
+fn produce(job: &Job, cache: &Path, studio: &Studio, engine: &mut Option<Arc<Engine>>) -> anyhow::Result<RgbaImage> {
     let (width, height) = job.size.pixels();
     let stamp = match &job.work {
         Work::Video(path) | Work::Image(path) => {
@@ -244,7 +279,13 @@ fn produce(job: &Job, cache: &Path, engine: &Engine) -> anyhow::Result<RgbaImage
     let picture = match &job.work {
         Work::Video(path) => media::video_thumbnail(path, (width, height))?.1,
         Work::Image(path) => media::load_image(path, width)?.0,
-        Work::Shader(shader, params) => engine.snapshot(*shader, params, 8.0, width, height)?,
+        Work::Shader(shader, params) => {
+            let engine = match engine {
+                Some(engine) => engine,
+                none => none.insert(studio.engine()?),
+            };
+            engine.snapshot(*shader, params, 8.0, width, height)?
+        }
     };
     // Transparent pictures lose their alpha here on purpose: wallpapers sit on black.
     let mut flat = image::RgbImage::new(picture.width(), picture.height());

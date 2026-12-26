@@ -24,7 +24,33 @@ pub struct Paths {
 }
 
 impl Paths {
+    /// `~/.config/rusted-bg` for settings, `~/.local/share/rusted-bg` for media and caches.
+    #[cfg(not(any(windows, target_os = "macos")))]
+    pub fn system() -> Result<Self> {
+        let folder = |name: &str, fallback: &str| {
+            std::env::var_os(name)
+                .map(PathBuf::from)
+                .filter(|p| p.is_absolute())
+                .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(fallback)))
+                .context("$HOME is not set")
+        };
+        Self {
+            config: folder("XDG_CONFIG_HOME", ".config")?.join("rusted-bg"),
+            data: folder("XDG_DATA_HOME", ".local/share")?.join("rusted-bg"),
+        }
+        .prepared()
+    }
+
+    /// Everything in `~/Library/Application Support/Rusted BG`.
+    #[cfg(target_os = "macos")]
+    pub fn system() -> Result<Self> {
+        let home = std::env::var_os("HOME").map(PathBuf::from).filter(|p| p.is_absolute()).context("$HOME is not set")?;
+        let root = home.join("Library/Application Support/Rusted BG");
+        Self { config: root.join("config"), data: root.join("data") }.prepared()
+    }
+
     /// `%APPDATA%\RustedBG` for settings, `%LOCALAPPDATA%\RustedBG` for media and caches.
+    #[cfg(windows)]
     pub fn system() -> Result<Self> {
         let var = |name: &str| {
             std::env::var_os(name).map(PathBuf::from).with_context(|| format!("%{name}% is not set"))

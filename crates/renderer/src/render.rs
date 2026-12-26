@@ -2,9 +2,8 @@
 
 use crate::coverage::{should_pause, Coverage};
 use crate::ipc::Shared;
-use crate::window::{FINISHED, RELEASE};
 use anyhow::{anyhow, bail, Context, Result};
-use media::{D3d, Player, PlayerState};
+use media::{D3d, Limits, Player, PlayerState};
 use procedural::{Engine, ImageInstance, ProcInstance};
 use shared::ipc::{Assignment, OutputState, OutputStatus, PlaybackSettings};
 use shared::{BatteryMode, Content, MonitorInfo, ProcParams, ScaleMode, ShaderId};
@@ -16,18 +15,17 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use windows::core::Interface;
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
-use windows::Win32::Graphics::Dwm::{DwmGetCompositionTimingInfo, DWM_TIMING_INFO};
-use windows::Win32::Graphics::Dxgi::Common::*;
-use windows::Win32::Graphics::Dxgi::*;
-use windows::Win32::System::Performance::QueryPerformanceCounter;
-use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, ShowWindowAsync, SW_SHOWNA};
+
+/// What differs between the systems: window handles, video output and timing.
+#[cfg_attr(windows, path = "render/windows.rs")]
+#[cfg_attr(target_os = "linux", path = "render/linux.rs")]
+#[cfg_attr(target_os = "macos", path = "render/macos.rs")]
+mod sys;
+use sys::{Control, VideoOut, WindowRef};
 
 pub struct Target {
     pub monitor: MonitorInfo,
-    pub hwnd: isize,
+    pub window: WindowRef,
     pub assignment: Assignment,
 }
 
@@ -35,41 +33,47 @@ pub enum Command {
     Show { targets: Vec<Target>, playback: PlaybackSettings, paused: bool },
     Conditions { coverage: Coverage, battery: bool, away: bool },
     Picture { path: PathBuf, result: Result<image::RgbaImage> },
+    /// The system lost the picture of this window.
+    #[cfg(unix)]
+    Expose(WindowRef),
     Quit,
 }
 
-pub fn spawn(shared: Arc<Shared>, control: isize, start: Instant) -> Sender<Command> {
+pub fn spawn(shared: Arc<Shared>, control: Control, start: Instant) -> Sender<Command> {
     let (sender, receiver) = channel();
     let own = sender.clone();
     std::thread::Builder::new()
         .name("render".into())
         .spawn(move || {
-            let run = std::panic::AssertUnwindSafe(|| Renderer::new(shared, control, own, start).run(receiver));
+            let run = std::panic::AssertUnwindSafe(|| Renderer::new(shared, control.clone(), own, start).run(receiver));
             if std::panic::catch_unwind(run).is_err() {
                 // The manager notices the exit code and offers a restart.
                 std::process::exit(3);
             }
-            post(control, FINISHED, 0);
+            sys::finished(&control);
         })
         .expect("the system can start a thread");
     sender
 }
 
-fn post(control: isize, message: u32, value: isize) {
-    // SAFETY: posting to a handle that may be gone simply fails.
-    let _ = unsafe { PostMessageW(Some(HWND(control as *mut _)), message, WPARAM(0), LPARAM(value)) };
+/// True when `new` can be shown by the window that shows `old`, without a visible restart.
+pub fn compatible(old: &Content, new: &Content) -> bool {
+    match (old, new) {
+        (Content::Procedural { shader: a, .. }, Content::Procedural { shader: b, .. }) => a == b,
+        (a, b) => a == b,
+    }
 }
 
 /// Frames a new shader wallpaper draws before drawing may stop; when it is paused earlier, the
 /// picture stands still meanwhile. A worker thread of the AMD driver keeps a whole processor
 /// core busy if drawing stops before it is done: 150 frames were too few, 192 were enough.
-const WARM_UP: u32 = 240;
+const WARM_UP: u32 = if cfg!(windows) { 240 } else { 0 };
 
 /// One wallpaper window.
 struct Output {
     target: Target,
     painter: Painter,
-    /// Render size; smaller than the window when saving power, DXGI scales it up.
+    /// Render size; smaller than the window when saving power, the system scales it up.
     pixels: (u32, u32),
     shown: bool,
     /// Frames left of `WARM_UP`.
@@ -88,10 +92,11 @@ enum Painter {
     Live { surface: Surface, instance: ProcInstance, params: ProcParams, time: f32, last: Option<Instant> },
     LoadingPicture { path: PathBuf },
     Picture { surface: Surface, image: ImageInstance },
-    Video { swap: IDXGISwapChain1, source: Rc<Source> },
+    Video { out: VideoOut, source: Rc<Source> },
 }
 
 struct Surface {
+    window: WindowRef,
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
 }
@@ -99,6 +104,7 @@ struct Surface {
 /// A decoder, shared by every output that shows the same file.
 struct Source {
     path: PathBuf,
+    #[cfg(windows)]
     d3d: Arc<D3d>,
     player: RefCell<Player>,
     hardware: Cell<bool>,
@@ -156,7 +162,7 @@ struct Gpu {
 
 struct Renderer {
     shared: Arc<Shared>,
-    control: isize,
+    control: Control,
     sender: Sender<Command>,
     start: Instant,
     gpu: Option<Gpu>,
@@ -172,8 +178,32 @@ struct Renderer {
     published: Instant,
 }
 
+impl Gpu {
+    fn new(instance: wgpu::Instance, surface: &wgpu::Surface<'static>) -> Result<Self> {
+        // Linux may have adapters that cannot draw to this desktop.
+        let (adapter, device, queue) = procedural::create_device_for(&instance, cfg!(unix).then_some(surface))?;
+        let lost = Arc::new(AtomicBool::new(false));
+        let flag = lost.clone();
+        device.set_device_lost_callback(move |reason, message| {
+            if reason != wgpu::DeviceLostReason::Destroyed {
+                log::error!("graphics device lost: {message}");
+                flag.store(true, Ordering::Release);
+            }
+        });
+        let info = adapter.get_info();
+        log::info!("wallpapers are drawn by {} ({})", info.name, info.backend);
+        // The shaders write finished sRGB values, so the format must not convert them again.
+        let formats = surface.get_capabilities(&adapter).formats;
+        let format = [wgpu::TextureFormat::Bgra8Unorm, wgpu::TextureFormat::Rgba8Unorm]
+            .into_iter()
+            .find(|f| formats.contains(f))
+            .context("the graphics card cannot draw to this desktop")?;
+        Ok(Self { instance, adapter, engine: Engine::new(device, queue, format), lost })
+    }
+}
+
 impl Renderer {
-    fn new(shared: Arc<Shared>, control: isize, sender: Sender<Command>, start: Instant) -> Self {
+    fn new(shared: Arc<Shared>, control: Control, sender: Sender<Command>, start: Instant) -> Self {
         {
             let mut status = shared.status.lock().unwrap();
             status.version = shared::APP_VERSION.into();
@@ -232,11 +262,12 @@ impl Renderer {
     fn handle(&mut self, command: Command) {
         match command {
             Command::Show { targets, playback, paused } => {
-                let hardware_changed = playback.hardware_decoding != self.playback.hardware_decoding;
+                let decoding_changed = playback.hardware_decoding != self.playback.hardware_decoding
+                    || sys::DECODES_AT_LIMIT && playback.fps_limit != self.playback.fps_limit;
                 self.playback = playback;
                 self.paused = paused;
                 self.show(targets);
-                if hardware_changed {
+                if decoding_changed {
                     for output in &mut self.outputs {
                         if matches!(output.painter, Painter::Video { .. }) {
                             output.painter = Painter::Empty;
@@ -254,6 +285,12 @@ impl Renderer {
                 }
             }
             Command::Picture { path, result } => self.picture_loaded(&path, result),
+            #[cfg(unix)]
+            Command::Expose(window) => {
+                for output in self.outputs.iter_mut().filter(|o| o.target.window == window) {
+                    output.dirty = true;
+                }
+            }
             Command::Quit => {}
         }
     }
@@ -262,7 +299,11 @@ impl Renderer {
         self.playback.low_power || self.battery && self.playback.battery == BatteryMode::Reduce
     }
 
-    fn pixels_for(&self, monitor: &MonitorInfo) -> (u32, u32) {
+    fn pixels_for(&self, target: &Target) -> (u32, u32) {
+        let monitor = &target.monitor;
+        if !sys::scales_frames(&target.window) {
+            return (monitor.width.max(1), monitor.height.max(1));
+        }
         let scale = if self.reduced() { 0.6 } else { 1.0 };
         let side = |v: u32| ((v as f32 * scale / 2.0).round() as u32 * 2).max(2);
         (side(monitor.width), side(monitor.height))
@@ -271,7 +312,7 @@ impl Renderer {
     fn show(&mut self, targets: Vec<Target>) {
         let mut old = std::mem::take(&mut self.outputs);
         for target in targets {
-            if let Some(index) = old.iter().position(|o| o.target.hwnd == target.hwnd) {
+            if let Some(index) = old.iter().position(|o| o.target.window == target.window) {
                 let mut output = old.swap_remove(index);
                 if let (Painter::Live { params, .. }, Content::Procedural { params: new, .. }) =
                     (&mut output.painter, &target.assignment.content)
@@ -284,7 +325,7 @@ impl Renderer {
                 self.outputs.push(output);
             } else {
                 self.outputs.push(Output {
-                    pixels: self.pixels_for(&target.monitor),
+                    pixels: self.pixels_for(&target),
                     target,
                     painter: Painter::Empty,
                     shown: false,
@@ -304,7 +345,7 @@ impl Renderer {
     /// Applies a changed power mode to the render sizes.
     fn refresh_sizes(&mut self) {
         for i in 0..self.outputs.len() {
-            let pixels = self.pixels_for(&self.outputs[i].target.monitor);
+            let pixels = self.pixels_for(&self.outputs[i].target);
             if self.outputs[i].pixels == pixels {
                 continue;
             }
@@ -318,11 +359,9 @@ impl Renderer {
                         surface.surface.configure(gpu.engine.device(), &surface.config);
                     }
                 }
-                Painter::Video { swap, .. } => {
-                    // SAFETY: no back buffer references are held between frames.
-                    let resized = unsafe { swap.ResizeBuffers(0, pixels.0, pixels.1, DXGI_FORMAT_UNKNOWN, DXGI_SWAP_CHAIN_FLAG(0)) };
-                    if let Err(error) = resized {
-                        output.fail(anyhow!(error));
+                Painter::Video { out, .. } => {
+                    if let Err(error) = out.resize(self.gpu.as_ref(), pixels) {
+                        output.fail(error);
                     }
                 }
                 _ => {}
@@ -336,7 +375,7 @@ impl Renderer {
             .collect();
         for i in waiting {
             let made = match &result {
-                Ok(picture) => self.make_surface(self.outputs[i].target.hwnd, self.outputs[i].pixels).map(|surface| {
+                Ok(picture) => self.make_surface(self.outputs[i].target.window.clone(), self.outputs[i].pixels).map(|surface| {
                     let gpu = self.gpu.as_ref().expect("created with the surface");
                     Painter::Picture { surface, image: gpu.engine.image(picture) }
                 }),
@@ -351,36 +390,20 @@ impl Renderer {
         }
     }
 
-    fn gpu(&mut self) -> Result<&Gpu> {
-        if self.gpu.is_none() {
-            let instance = procedural::create_instance();
-            let (adapter, device, queue) = procedural::create_device(&instance)?;
-            let lost = Arc::new(AtomicBool::new(false));
-            let flag = lost.clone();
-            device.set_device_lost_callback(move |reason, message| {
-                if reason != wgpu::DeviceLostReason::Destroyed {
-                    log::error!("graphics device lost: {message}");
-                    flag.store(true, Ordering::Release);
-                }
-            });
-            log::info!("shaders run on {}", adapter.get_info().name);
-            let engine = Engine::new(device, queue, wgpu::TextureFormat::Bgra8Unorm);
-            self.gpu = Some(Gpu { instance, adapter, engine, lost });
-        }
-        Ok(self.gpu.as_ref().expect("set above"))
-    }
-
-    fn make_surface(&mut self, hwnd: isize, pixels: (u32, u32)) -> Result<Surface> {
-        use wgpu::rwh::{RawDisplayHandle, RawWindowHandle, Win32WindowHandle, WindowsDisplayHandle};
-        let gpu = self.gpu()?;
-        let handle = Win32WindowHandle::new(hwnd.try_into().context("the wallpaper window is gone")?);
-        // SAFETY: the window outlives the surface: it is destroyed only after RELEASE.
-        let surface = unsafe {
-            gpu.instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {
-                raw_display_handle: Some(RawDisplayHandle::Windows(WindowsDisplayHandle::new())),
-                raw_window_handle: RawWindowHandle::Win32(handle),
-            })
-        }?;
+    /// Creates the surface of a window, and the graphics device when this is the first one.
+    fn make_surface(&mut self, window: WindowRef, pixels: (u32, u32)) -> Result<Surface> {
+        let target = sys::surface_target(&window)?;
+        // SAFETY: the window outlives the surface: it is destroyed only after its release.
+        let create = |instance: &wgpu::Instance| unsafe { instance.create_surface_unsafe(target) };
+        let (surface, gpu) = match &self.gpu {
+            Some(gpu) => (create(&gpu.instance)?, gpu),
+            None => {
+                let instance = sys::instance(&window);
+                let surface = create(&instance)?;
+                let gpu = Gpu::new(instance, &surface)?;
+                (surface, &*self.gpu.insert(gpu))
+            }
+        };
         let mut config = surface
             .get_default_config(&gpu.adapter, pixels.0, pixels.1)
             .context("the graphics card cannot draw to this window")?;
@@ -392,13 +415,13 @@ impl Renderer {
         config.present_mode =
             if modes.contains(&wgpu::PresentMode::Mailbox) { wgpu::PresentMode::Mailbox } else { wgpu::PresentMode::Fifo };
         surface.configure(gpu.engine.device(), &config);
-        Ok(Surface { surface, config })
+        Ok(Surface { window, surface, config })
     }
 
     fn make_painter(&mut self, i: usize) -> Result<Painter> {
-        let (hwnd, pixels) = (self.outputs[i].target.hwnd, self.outputs[i].pixels);
+        let (window, pixels) = (self.outputs[i].target.window.clone(), self.outputs[i].pixels);
         match self.outputs[i].target.assignment.content.clone() {
-            Content::Procedural { shader, params } => self.make_live(hwnd, pixels, shader, params.sanitized()),
+            Content::Procedural { shader, params } => self.make_live(window, pixels, shader, params.sanitized()),
             Content::Image { path } => {
                 let (sender, file) = (self.sender.clone(), path.clone());
                 std::thread::spawn(move || {
@@ -413,16 +436,22 @@ impl Renderer {
             }
             Content::Video { path } => {
                 let source = self.source(&path)?;
-                let swap = make_swap_chain(&source.d3d, hwnd, pixels)?;
-                Ok(Painter::Video { swap, source })
+                let out = self.make_video_out(window, &source, pixels)?;
+                Ok(Painter::Video { out, source })
             }
         }
     }
 
-    fn make_live(&mut self, hwnd: isize, pixels: (u32, u32), shader: ShaderId, params: ProcParams) -> Result<Painter> {
-        let surface = self.make_surface(hwnd, pixels)?;
-        let instance = self.gpu()?.engine.procedural(shader);
+    fn make_live(&mut self, window: WindowRef, pixels: (u32, u32), shader: ShaderId, params: ProcParams) -> Result<Painter> {
+        let surface = self.make_surface(window, pixels)?;
+        let instance = self.gpu.as_ref().context("no graphics device")?.engine.procedural(shader);
         Ok(Painter::Live { surface, instance, params, time: 6.0, last: None })
+    }
+
+    /// Decoding more than the largest monitor or the frame rate limit can show is wasted.
+    fn video_limits(&self) -> Limits {
+        let largest = |side: fn(&MonitorInfo) -> u32| self.outputs.iter().map(|o| side(&o.target.monitor)).max().unwrap_or(0);
+        Limits { width: largest(|m| m.width), height: largest(|m| m.height), fps: self.playback.fps_limit }
     }
 
     fn source(&mut self, path: &Path) -> Result<Rc<Source>> {
@@ -443,7 +472,8 @@ impl Renderer {
         let hardware = self.playback.hardware_decoding;
         Ok(Rc::new(Source {
             path: path.to_owned(),
-            player: Player::open(path, hardware.then(|| d3d.clone()))?.into(),
+            player: Player::open(path, hardware.then(|| d3d.clone()), self.video_limits())?.into(),
+            #[cfg(windows)]
             d3d,
             hardware: hardware.into(),
             playing: true.into(),
@@ -458,7 +488,7 @@ impl Renderer {
             Some(OutputState::PausedByUser)
         } else if self.away {
             Some(OutputState::PausedWhileLocked)
-        } else if should_pause(self.playback.policy_for(id), id, &self.coverage) {
+        } else if should_pause(self.playback.policy_for(id), id, &self.coverage) || sys::hidden(&output.target.window) {
             Some(OutputState::PausedByApp)
         } else if self.battery && self.playback.battery == BatteryMode::Pause {
             Some(OutputState::PausedOnBattery)
@@ -559,7 +589,7 @@ impl Renderer {
     fn video_failed(&mut self, source: &Rc<Source>, message: String) {
         if source.hardware.replace(false) {
             log::warn!("hardware decoding failed ({message}); trying software");
-            match Player::open(&source.path, None) {
+            match Player::open(&source.path, None, self.video_limits()) {
                 Ok(player) => {
                     *source.player.borrow_mut() = player;
                     source.playing.set(true);
@@ -580,7 +610,7 @@ impl Renderer {
         if self.leaving.is_empty() {
             return;
         }
-        let (outputs, control) = (&self.outputs, self.control);
+        let (outputs, control) = (&self.outputs, &self.control);
         let mut released = false;
         self.leaving.retain_mut(|old| {
             let waiting = outputs.iter().any(|o| {
@@ -588,7 +618,7 @@ impl Renderer {
             });
             if !waiting {
                 old.painter = Painter::Empty;
-                post(control, RELEASE, old.target.hwnd);
+                sys::release(control, old.target.window.clone());
                 released = true;
             }
             waiting
@@ -602,7 +632,7 @@ impl Renderer {
         if !self.outputs.iter().any(video) {
             self.d3d = None;
         }
-        if !self.outputs.iter().any(shaders) {
+        if !self.outputs.iter().any(|o| shaders(o) || sys::VIDEO_NEEDS_GPU && video(o)) {
             self.gpu = None;
         }
     }
@@ -706,14 +736,17 @@ impl Output {
                 }
                 drawn
             }
-            Painter::Video { swap, source } => {
+            Painter::Video { out, source } => {
                 let ready = source.player.borrow().state() == PlayerState::Ready;
                 let due = source.fresh.get() && !(paused && self.shown);
                 if !(due || ready && self.dirty && self.shown) {
                     return Ok(());
                 }
-                present_video(swap, source, self.target.assignment.scale, output, self.pixels)?;
-                true
+                let drawn = out.present(gpu, source, self.target.assignment.scale, output, self.pixels)?;
+                if !drawn {
+                    at(now + Duration::from_millis(100));
+                }
+                drawn
             }
             _ => false,
         };
@@ -725,8 +758,7 @@ impl Output {
             }
             if !self.shown {
                 self.shown = true;
-                // SAFETY: asynchronous, so this thread never waits for the window thread.
-                let _ = unsafe { ShowWindowAsync(HWND(self.target.hwnd as *mut _), SW_SHOWNA) };
+                sys::show(&self.target.window);
             }
         }
         Ok(())
@@ -748,50 +780,17 @@ impl Surface {
         };
         let view = frame.texture.create_view(&Default::default());
         engine.queue().submit([engine.render(&view, draw)]);
+        sys::before_present(&self.window);
         engine.queue().present(frame);
         Ok(true)
     }
-}
-
-fn make_swap_chain(d3d: &D3d, hwnd: isize, pixels: (u32, u32)) -> Result<IDXGISwapChain1> {
-    let desc = DXGI_SWAP_CHAIN_DESC1 {
-        Width: pixels.0,
-        Height: pixels.1,
-        Format: DXGI_FORMAT_B8G8R8A8_UNORM,
-        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
-        BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
-        BufferCount: 2,
-        Scaling: DXGI_SCALING_STRETCH,
-        SwapEffect: DXGI_SWAP_EFFECT_FLIP_DISCARD,
-        AlphaMode: DXGI_ALPHA_MODE_IGNORE,
-        ..Default::default()
-    };
-    // SAFETY: the window outlives the swap chain: it is destroyed only after RELEASE.
-    unsafe {
-        let device: IDXGIDevice = d3d.device.cast()?;
-        let factory: IDXGIFactory2 = device.GetAdapter()?.GetParent()?;
-        let swap = factory.CreateSwapChainForHwnd(&d3d.device, HWND(hwnd as *mut _), &desc, None, None)?;
-        let _ = factory.MakeWindowAssociation(HWND(hwnd as *mut _), DXGI_MWA_NO_ALT_ENTER | DXGI_MWA_NO_WINDOW_CHANGES);
-        Ok(swap)
-    }
-}
-
-fn present_video(swap: &IDXGISwapChain1, source: &Source, scale: ScaleMode, output: (u32, u32), pixels: (u32, u32)) -> Result<()> {
-    // SAFETY: the back buffer reference is dropped before presenting.
-    unsafe {
-        let buffer: ID3D11Texture2D = swap.GetBuffer(0)?;
-        source.player.borrow().draw(&source.d3d, &buffer, scale, output, pixels)?;
-        drop(buffer);
-        swap.Present(0, DXGI_PRESENT(0)).ok()?;
-    }
-    Ok(())
 }
 
 /// When the next frame is due, and how many were skipped because this one came late.
 /// Rates that divide the refresh rate are locked to it, which avoids visible judder.
 fn next_frame(due: Instant, now: Instant, fps: u32) -> (Instant, u64) {
     let nominal = 1.0 / fps as f64;
-    let (interval, aligned) = match refresh() {
+    let (interval, aligned) = match sys::refresh() {
         Some((period, since)) => {
             let steps = (nominal / period).round();
             if steps >= 1.0 && (steps * period - nominal).abs() < nominal * 0.04 {
@@ -812,24 +811,6 @@ fn next_frame(due: Instant, now: Instant, fps: u32) -> (Instant, u64) {
         next = if error > 0.0 { next - Duration::from_secs_f64(error * 0.1) } else { next + Duration::from_secs_f64(-error * 0.1) };
     }
     (next, missed)
-}
-
-/// The compositor's refresh period and the time since its last refresh, in seconds.
-fn refresh() -> Option<(f64, f64)> {
-    let mut info = DWM_TIMING_INFO { cbSize: size_of::<DWM_TIMING_INFO>() as u32, ..Default::default() };
-    let mut counter = 0;
-    // SAFETY: cbSize is set and both out-parameters are valid. A null window asks for the desktop.
-    unsafe {
-        DwmGetCompositionTimingInfo(HWND::default(), &mut info).ok()?;
-        QueryPerformanceCounter(&mut counter).ok()?;
-    }
-    let rate = info.rateRefresh.uiNumerator as f64 / (info.rateRefresh.uiDenominator as f64).max(1.0);
-    let (period, last) = (info.qpcRefreshPeriod as f64, info.qpcVBlank as f64);
-    if !(20.0..1000.0).contains(&rate) || period <= 0.0 {
-        return None;
-    }
-    let period_seconds = 1.0 / rate;
-    Some((period_seconds, (counter as f64 - last) / period * period_seconds))
 }
 
 #[cfg(test)]

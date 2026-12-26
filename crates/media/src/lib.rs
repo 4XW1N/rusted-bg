@@ -1,63 +1,66 @@
 //! Video playback, thumbnails and picture loading.
 //!
-//! Playback uses Media Foundation, which ships with Windows: hardware decoding through
-//! DXVA, no codec DLLs to redistribute and no codec licences to pass on.
-#![cfg(windows)]
+//! On Windows, playback uses Media Foundation, which ships with the system: hardware decoding
+//! through DXVA, no codec DLLs to redistribute and no codec licences to pass on.
+//! On Linux a small bundled ffmpeg runs as a child process, so a damaged video or a faulty
+//! graphics driver cannot take the wallpaper down with it.
 
+#[cfg(windows)]
 mod encode;
+#[cfg(unix)]
+mod linux;
+#[cfg(windows)]
 mod player;
+#[cfg(windows)]
 mod probe;
+#[cfg(windows)]
+mod system;
 
-pub use encode::Encoder;
-pub use player::{D3d, Player, PlayerState};
-pub use probe::{video_thumbnail, VideoInfo};
+#[cfg(windows)]
+pub use {
+    encode::Encoder,
+    player::{D3d, Player},
+    probe::video_thumbnail,
+    system::init_thread,
+};
+#[cfg(unix)]
+pub use linux::{init_thread, video_thumbnail, D3d, Encoder, Frame, Player};
 
 use anyhow::{Context, Result};
 use image::{ImageDecoder, ImageReader, RgbaImage};
 use std::path::Path;
-use std::sync::OnceLock;
-use windows::core::PCWSTR;
-use windows::Win32::Media::MediaFoundation::*;
-use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
 
-/// Prepares the calling thread. Call it on every worker thread that touches media.
-pub fn init_thread() -> Result<()> {
-    static STARTED: OnceLock<Result<(), String>> = OnceLock::new();
-    // SAFETY: no preconditions. The apartment is kept for the life of the thread on purpose;
-    // a thread that already has another apartment type keeps it, which is fine for our use.
-    unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-    }
-    STARTED
-        // SAFETY: no preconditions; the platform is never shut down while the process lives.
-        .get_or_init(|| unsafe { MFStartup(MF_VERSION, MFSTARTUP_FULL) }.map_err(|e| e.message()))
-        .clone()
-        .map_err(anyhow::Error::msg)
-        .context("Windows media playback is unavailable (Windows N editions need the Media Feature Pack)")
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct VideoInfo {
+    pub width: u32,
+    pub height: u32,
+    pub duration_seconds: f64,
 }
 
-/// Opens through a byte stream so names with `#`, `%` or non-Latin letters need no URL escaping.
-fn open_stream(path: &Path) -> Result<IMFByteStream> {
-    let name: Vec<u16> = {
-        use std::os::windows::ffi::OsStrExt;
-        path.as_os_str().encode_wide().chain(Some(0)).collect()
-    };
-    // SAFETY: `name` is NUL-terminated and outlives the call.
-    unsafe { MFCreateFile(MF_ACCESSMODE_READ, MF_OPENMODE_FAIL_IF_NOT_EXIST, MF_FILEFLAGS_NONE, PCWSTR(name.as_ptr())) }
-        .with_context(|| format!("cannot open {}", path.display()))
+#[derive(Clone, Debug, PartialEq)]
+pub enum PlayerState {
+    Loading,
+    Ready,
+    Failed(String),
 }
 
-/// Explains the failures people actually hit.
-pub(crate) fn explain(code: windows::core::HRESULT) -> String {
-    match code {
-        MF_E_TOPO_CODEC_NOT_FOUND | MF_E_INVALIDMEDIATYPE | MF_E_UNSUPPORTED_BYTESTREAM_TYPE => {
-            "Windows has no decoder for this video. Install the matching codec (AV1, VP9 or HEVC Video Extensions) from the Microsoft Store, or convert the video to H.264 MP4".into()
-        }
-        other => {
-            let text = other.message();
-            if text.trim().is_empty() { format!("media error {:#010x}", other.0) } else { text.trim().to_owned() }
-        }
-    }
+/// The most a player has to deliver; zero means no limit. Linux decodes no more than that.
+/// Windows scales on the graphics card and ignores it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Limits {
+    pub width: u32,
+    pub height: u32,
+    pub fps: u32,
+}
+
+/// Average brightness, used to skip black frames for thumbnails.
+fn brightness(picture: &RgbaImage) -> u32 {
+    let (sum, count) = picture
+        .as_raw()
+        .chunks_exact(4)
+        .step_by(37)
+        .fold((0u64, 0u64), |(s, n), p| (s + p[0] as u64 + p[1] as u64 + p[2] as u64, n + 3));
+    (sum / count.max(1)) as u32
 }
 
 /// Loads a picture upright and no larger than `max_side`. Returns it with its original size.

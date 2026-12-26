@@ -10,7 +10,6 @@ name = "rusted-bg"
 path = "src/main.rs"
 
 [dependencies]
-raw-window-handle = "0.6"
 shared.workspace = true
 storage.workspace = true
 catalog.workspace = true
@@ -30,9 +29,21 @@ eframe.workspace = true
 url.workspace = true
 sha2.workspace = true
 wgpu.workspace = true
-windows.workspace = true
 resvg.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+raw-window-handle = "0.6"
+windows.workspace = true
 rfd.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+eframe = { workspace = true, features = ["wayland", "x11"] }
+egui-winit = { version = "0.38", default-features = false, features = ["clipboard"] }
+rfd = { version = "0.17", default-features = false, features = ["xdg-portal", "wayland"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+egui-winit = { version = "0.38", default-features = false, features = ["clipboard"] }
+rfd = { version = "0.17", default-features = false }
 
 [build-dependencies]
 winresource.workspace = true

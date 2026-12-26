@@ -32,6 +32,8 @@ pub struct Settings {
     pub reduced_motion: bool,
     pub ui_scale: f32,
     pub sidebar_collapsed: bool,
+    /// Asks GitHub once a day whether there is a newer version.
+    pub check_updates: bool,
 }
 
 impl Default for Settings {
@@ -52,6 +54,7 @@ impl Default for Settings {
             reduced_motion: false,
             ui_scale: 1.0,
             sidebar_collapsed: false,
+            check_updates: true,
         }
     }
 }

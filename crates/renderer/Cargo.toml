@@ -17,4 +17,6 @@ image.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 wgpu.workspace = true
+
+[target.'cfg(windows)'.dependencies]
 windows.workspace = true

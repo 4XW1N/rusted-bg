@@ -6,6 +6,8 @@ import android.content.SharedPreferences;
 /** What to draw: a scene with its adjustments, or a video of the user. */
 final class Look {
     static final String FILE = "wallpaper";
+    /** Set by the wallpaper while the chosen video cannot be played. */
+    static final String VIDEO_STOPPED = "video-stopped";
     Scene scene;
     int palette;
     float speed, brightness, density;
@@ -56,12 +58,12 @@ final class Look {
 
     void apply(Context context) {
         String k = scene.slug + ".";
-        store(context).edit().putString("scene", scene.slug).remove("video").putInt(k + "palette", palette)
+        store(context).edit().putString("scene", scene.slug).remove("video").remove(VIDEO_STOPPED).putInt(k + "palette", palette)
             .putFloat(k + "speed", speed).putFloat(k + "brightness", brightness).putFloat(k + "density", density)
             .putLong("changed", System.nanoTime()).apply();
     }
 
     static void applyVideo(Context context, String uri) {
-        store(context).edit().putString("video", uri).putLong("changed", System.nanoTime()).apply();
+        store(context).edit().putString("video", uri).remove(VIDEO_STOPPED).putLong("changed", System.nanoTime()).apply();
     }
 }

@@ -116,6 +116,7 @@ pub struct App {
     pub cache_bytes: Option<u64>,
     save_settings_at: Option<f64>,
     removals: Vec<Removal>,
+    pub updates: crate::update::Updates,
     capture: Option<PathBuf>,
     frames: u64,
 }
@@ -131,13 +132,16 @@ pub fn now(ctx: &Context) -> f64 {
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, paths: Paths, options: Options) -> anyhow::Result<Self> {
-        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
         let ctx = &cc.egui_ctx;
         install(ctx);
-        if let Ok(RawWindowHandle::Win32(handle)) = cc.window_handle().map(|h| h.as_raw()) {
-            chrome::install(handle.hwnd.get(), ctx, (1280.0, 800.0));
+        #[cfg(windows)]
+        {
+            use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+            if let Ok(RawWindowHandle::Win32(handle)) = cc.window_handle().map(|h| h.as_raw()) {
+                chrome::install(handle.hwnd.get(), ctx, (1280.0, 800.0));
+            }
         }
-        let state = cc.wgpu_render_state.as_ref().ok_or_else(|| anyhow::anyhow!("DirectX 12 is not available"))?;
+        let state = cc.wgpu_render_state.as_ref().ok_or_else(|| anyhow::anyhow!("{} is not available", crate::GRAPHICS))?;
         let settings = Settings::load(&paths);
         let library = Library::load(&paths);
         let session = Session::load(&paths);
@@ -150,7 +154,7 @@ impl App {
         let demo_url = if options.demo { demo::start_server(&jobs.runtime) } else { None };
         let page = options.page.as_deref().and_then(|name| Page::ALL.iter().find(|(_, _, n)| n.eq_ignore_ascii_case(name)));
         let mut app = Self {
-            thumbs: Thumbs::new(ctx, paths.thumbs(), state.device.clone(), state.queue.clone()),
+            thumbs: Thumbs::new(ctx, paths.thumbs()),
             shaders: ShaderPreview::new(state),
             video: VideoPreview::default(),
             demo: options.demo,
@@ -179,6 +183,7 @@ impl App {
             cache_bytes: None,
             save_settings_at: None,
             removals: Vec::new(),
+            updates: Default::default(),
             capture: options.capture,
             frames: 0,
             settings,
@@ -188,6 +193,7 @@ impl App {
         ctx.set_zoom_factor(app.settings.ui_scale);
         app.reload_catalog();
         app.measure_cache();
+        crate::update::clean(&app.paths.downloads());
         Ok(app)
     }
 
@@ -294,7 +300,7 @@ impl App {
         self.session.assignments.clear();
         self.session.paused = false;
         self.push_session(ctx);
-        self.toast(ctx, "Live wallpaper stopped. Your Windows wallpaper is back.");
+        self.toast(ctx, if cfg!(windows) { "Live wallpaper stopped. Your Windows wallpaper is back." } else { "Live wallpaper stopped. Your normal wallpaper is back." });
     }
 
     /// Where a library entry is applied: a short label for its badge.
@@ -480,6 +486,9 @@ impl App {
                 self.toast(ctx, "New imports and downloads go to the chosen folder. Existing files stay where they are.");
             }
             Event::CacheSize(bytes) => self.cache_bytes = Some(bytes),
+            Event::UpdateChecked(result) => self.update_checked(result),
+            Event::UpdateProgress(share) => self.update_progress(share),
+            Event::UpdateDownloaded(result) => self.update_downloaded(ctx, result),
             Event::CacheCleared(bytes) => {
                 self.toast(ctx, format!("{} of cached files deleted", shared::format_bytes(bytes)));
                 self.measure_cache();
@@ -596,13 +605,30 @@ impl App {
     fn title_bar(&mut self, ui: &mut Ui) {
         let rect = ui.max_rect();
         ui.painter().rect_filled(rect, 0, SIDEBAR);
-        icons::paint(ui, Icon::Logo, Rect::from_min_size(rect.min + vec2(18.0, 0.0), vec2(26.0, rect.height())), 24.0, Color32::WHITE);
-        let name = ui.painter().text(rect.left_center() + vec2(54.0, 0.0), Align2::LEFT_CENTER, "Rusted BG", strong(), TEXT);
+        #[cfg(target_os = "macos")]
+        let left = chrome::BUTTONS;
+        #[cfg(not(target_os = "macos"))]
+        let left = 0.0;
+        icons::paint(ui, Icon::Logo, Rect::from_min_size(rect.min + vec2(left + 18.0, 0.0), vec2(26.0, rect.height())), 24.0, Color32::WHITE);
+        let name = ui.painter().text(rect.left_center() + vec2(left + 54.0, 0.0), Align2::LEFT_CENTER, "Rusted BG", strong(), TEXT);
         if self.demo {
             widgets::badge(ui, pos2(name.right() + 64.0, rect.center().y - 11.0), "DEMO", SELECTED, ACCENT_HOVER);
         }
         let maximized = ui.input(|i| i.viewport().maximized.unwrap_or(false));
+        #[cfg(not(target_os = "macos"))]
         let width = widgets::CAPTION_BUTTON;
+        #[cfg(windows)]
+        let maximize_hovered = chrome::maximize_hovered();
+        #[cfg(target_os = "macos")]
+        chrome::drag_area(ui, rect, maximized);
+        if cfg!(target_os = "macos") {
+            ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, BORDER));
+            return;
+        }
+        #[cfg(unix)]
+        let maximize_hovered = false;
+        #[cfg(target_os = "linux")]
+        chrome::drag_area(ui, rect.with_max_x(rect.right() - width * 3.0), maximized);
         let button = |ui: &Ui, index: f32, icon: Icon, name: &str, danger: bool, forced: bool| {
             widgets::caption_button(ui, rect, index, icon, name, danger, forced)
         };
@@ -610,15 +636,18 @@ impl App {
             ui.ctx().send_viewport_cmd(ViewportCommand::Minimized(true));
         }
         let (icon, label) = if maximized { (Icon::Restore, "Restore") } else { (Icon::Maximize, "Maximize") };
-        if button(ui, 2.0, icon, label, false, chrome::maximize_hovered()) {
+        if button(ui, 2.0, icon, label, false, maximize_hovered) {
             ui.ctx().send_viewport_cmd(ViewportCommand::Maximized(!maximized));
         }
         if button(ui, 1.0, Icon::Close, "Close", true, false) {
             ui.ctx().send_viewport_cmd(ViewportCommand::Close);
         }
-        let scale = ui.ctx().pixels_per_point();
-        let x = |index: f32| ((rect.right() - width * index) * scale) as i32;
-        chrome::set_regions(chrome::Regions { height: (rect.height() * scale) as i32, buttons_left: x(3.0), maximize: (x(2.0), x(1.0)) });
+        #[cfg(windows)]
+        {
+            let scale = ui.ctx().pixels_per_point();
+            let x = |index: f32| ((rect.right() - width * index) * scale) as i32;
+            chrome::set_regions(chrome::Regions { height: (rect.height() * scale) as i32, buttons_left: x(3.0), maximize: (x(2.0), x(1.0)) });
+        }
         ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, BORDER));
     }
 
@@ -653,6 +682,7 @@ impl App {
             }
         }
         let footer = Rect::from_min_max(pos2(rect.left(), rect.bottom() - if open > 0.5 { 128.0 } else { 104.0 }), rect.max);
+        self.update_row(ui, footer.top(), open);
         self.playback_footer(ui, footer, open);
     }
 
@@ -972,6 +1002,9 @@ impl eframe::App for App {
             self.open_panel_at = None;
             self.panel = true;
         }
+        if self.capture.is_none() && !self.demo {
+            self.check_updates_in_time(ctx);
+        }
         if !self.removals.is_empty() {
             self.finish_removals(ctx);
         }
@@ -986,6 +1019,8 @@ impl eframe::App for App {
         self.thumbs.begin();
         self.hover_seen = false;
         self.shortcuts(&ctx);
+        #[cfg(target_os = "linux")]
+        chrome::resize_edges(&ctx);
         let fill = |color| Frame::new().fill(color);
         Panel::top("title-bar").exact_size(TITLE_BAR).show_separator_line(false).resizable(false).frame(fill(SIDEBAR)).show(ui, |ui| self.title_bar(ui));
         let open = ctx.animate_bool_with_time(Id::unique("sidebar"), !self.settings.sidebar_collapsed, ui.style().animation_time);

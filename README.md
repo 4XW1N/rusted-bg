@@ -22,9 +22,20 @@ administrator rights, or to run without installing. It is not code-signed, so Wi
 a warning.
 
 Setup copies the app to `%LOCALAPPDATA%\Programs\Rusted BG` and adds a Start menu shortcut. A
-desktop shortcut and Start with Windows are optional. To update, open a newer `rusted-bg.exe`.
+desktop shortcut and Start with Windows are optional. The app
+looks for new versions and installs them with one click; opening a newer `rusted-bg.exe` works too.
 To remove it, use Installed apps in Windows Settings; your library and settings are kept unless
 you choose to delete them.
+
+### Android
+
+Download `rusted-bg.apk` from the latest release on a phone with Android 8 or newer and open it.
+The app finds later versions itself. Its source is in `android`.
+
+### macOS
+
+Not released yet. The macOS version is built and tested by the workflow in
+`.github/workflows/macos.yml`, which runs `packaging/macos/build-app.sh`.
 
 ## Build from source
 
@@ -80,6 +91,8 @@ app uses can be changed under Settings.
 | `catalog.json`, `thumbnails`, `previews`, `wallpapers` | The live catalog |
 | `examples/catalog` | A copy of the catalog for demo mode, with the guide and JSON schema |
 | `index.html`, `site` | The website |
+| `android` | The Android app |
+| `packaging/macos` | The macOS app build and its smoke test |
 | `build-release.ps1`, `third-party-licenses.py` | Release program and third-party licence list |
 
 Settings and the library are in `%APPDATA%\RustedBG`; wallpapers, caches and logs are in

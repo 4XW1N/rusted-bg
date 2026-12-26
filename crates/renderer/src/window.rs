@@ -5,10 +5,10 @@
 use crate::coverage::{self, Coverage};
 use crate::desktop::{self, Host};
 use crate::ipc::{self, Order, Shared};
-use crate::render::{self, Command, Target};
+use crate::render::{self, compatible, Command, Target};
 use anyhow::{Context, Result};
 use shared::ipc::{Assignment, DesiredState};
-use shared::{Content, MonitorInfo};
+use shared::MonitorInfo;
 use std::cell::RefCell;
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
@@ -125,14 +125,6 @@ fn with(f: impl FnOnce(&mut State)) {
     });
 }
 
-/// True when `new` can be shown by the window that shows `old`, without a visible restart.
-fn compatible(old: &Content, new: &Content) -> bool {
-    match (old, new) {
-        (Content::Procedural { shader: a, .. }, Content::Procedural { shader: b, .. }) => a == b,
-        (a, b) => a == b,
-    }
-}
-
 impl State {
     /// Makes the windows match the monitors and the wanted wallpapers.
     fn sync(&mut self) {
@@ -181,7 +173,7 @@ impl State {
         let targets = self
             .panes
             .iter()
-            .map(|p| Target { monitor: p.monitor.clone(), hwnd: p.hwnd.0 as isize, assignment: p.assignment.clone() })
+            .map(|p| Target { monitor: p.monitor.clone(), window: p.hwnd.0 as isize, assignment: p.assignment.clone() })
             .collect();
         let _ = self.render.send(Command::Show { targets, playback: desired.playback, paused: desired.paused });
     }

@@ -1,11 +1,11 @@
-//! Local control channel: a named pipe that only answers this machine.
+//! Local control channel: a named pipe on Windows, a Unix socket elsewhere. Both only answer
+//! this machine.
 
 use platform::metrics::{ProcessMetrics, Sample};
 use shared::ipc::*;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 
 /// What the pipe asks the window thread to do.
 pub enum Order {
@@ -57,9 +57,15 @@ pub fn spawn(shared: Arc<Shared>, notify: Notify) {
         .expect("the system can start a thread");
 }
 
+fn new_meter() -> Arc<Mutex<Meter>> {
+    Arc::new(Mutex::new(Meter { metrics: None, at: Instant::now(), last: Sample::default() }))
+}
+
+#[cfg(windows)]
 async fn listen(shared: Arc<Shared>, notify: Notify) -> std::io::Result<()> {
+    use tokio::net::windows::named_pipe::ServerOptions;
     let name = pipe_name();
-    let meter = Arc::new(Mutex::new(Meter { metrics: None, at: Instant::now(), last: Sample::default() }));
+    let meter = new_meter();
     // `first_pipe_instance` makes this fail when another program already owns the name.
     let mut server = ServerOptions::new().first_pipe_instance(true).reject_remote_clients(true).create(&name)?;
     loop {
@@ -72,7 +78,26 @@ async fn listen(shared: Arc<Shared>, notify: Notify) -> std::io::Result<()> {
     }
 }
 
-async fn serve(pipe: NamedPipeServer, shared: &Shared, notify: &Notify, meter: &Mutex<Meter>) -> std::io::Result<()> {
+#[cfg(unix)]
+async fn listen(shared: Arc<Shared>, notify: Notify) -> std::io::Result<()> {
+    let name = pipe_name();
+    let meter = new_meter();
+    // The single-instance lock is held, so an existing socket is left over from a crash.
+    match std::fs::remove_file(&name) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let server = tokio::net::UnixListener::bind(&name)?;
+    loop {
+        let (connected, _) = server.accept().await?;
+        let (shared, notify, meter) = (shared.clone(), notify.clone(), meter.clone());
+        tokio::spawn(async move {
+            let _ = serve(connected, &shared, &notify, &meter).await;
+        });
+    }
+}
+
+async fn serve(pipe: impl AsyncRead + AsyncWrite, shared: &Shared, notify: &Notify, meter: &Mutex<Meter>) -> std::io::Result<()> {
     let (read, mut write) = tokio::io::split(pipe);
     let mut read = BufReader::new(read);
     loop {

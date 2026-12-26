@@ -135,7 +135,7 @@ impl Client {
         }
     }
 
-    async fn get(&self, url: &Url, etag: Option<&str>) -> Result<Response, Error> {
+    pub(crate) async fn get(&self, url: &Url, etag: Option<&str>) -> Result<Response, Error> {
         if !allowed(url) {
             return Err(Error::Invalid(format!("{url} is not an https address")));
         }
@@ -167,7 +167,7 @@ fn rate_limit_wait(number: &dyn Fn(&str) -> Option<u64>) -> Option<u64> {
     number(RETRY_AFTER.as_str()).or_else(|| number("x-ratelimit-reset").map(|at| at.saturating_sub(now())))
 }
 
-async fn read_limited(mut response: Response, max: usize) -> Result<Vec<u8>, Error> {
+pub(crate) async fn read_limited(mut response: Response, max: usize) -> Result<Vec<u8>, Error> {
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await? {
         if bytes.len() + chunk.len() > max {

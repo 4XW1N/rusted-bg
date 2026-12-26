@@ -1,11 +1,13 @@
 //! Draws wallpapers behind the desktop icons. Runs without a window of its own and is
-//! controlled by the manager over a named pipe. It is part of `rusted-bg.exe` but always
-//! runs as a process of its own, so a crash here never takes the window down.
+//! controlled by the manager over a local pipe or socket. It is part of the main program but
+//! always runs as a process of its own, so a crash here never takes the window down.
 
 mod coverage;
+#[cfg(windows)]
 mod desktop;
 mod ipc;
 mod render;
+#[cfg_attr(unix, path = "window_linux.rs")]
 mod window;
 
 use anyhow::Result;
@@ -14,7 +16,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::time::Instant;
 use storage::{Paths, Session, Settings};
 
-/// Options that make `rusted-bg.exe` act as the renderer instead of opening the window.
+/// Options that make the program act as the renderer instead of opening the window.
 pub const FLAGS: [&str; 4] = ["--renderer", "--restore", "--status", "--stop"];
 
 pub fn run(args: &[String]) -> Result<()> {
@@ -55,7 +57,10 @@ pub fn run(args: &[String]) -> Result<()> {
 
 /// One request to the running renderer.
 pub fn ask(request: &Request) -> Result<Response> {
+    #[cfg(windows)]
     let mut pipe = std::fs::OpenOptions::new().read(true).write(true).open(pipe_name())?;
+    #[cfg(unix)]
+    let mut pipe = std::os::unix::net::UnixStream::connect(pipe_name())?;
     writeln!(pipe, "{}", serde_json::to_string(request)?)?;
     let mut line = String::new();
     BufReader::new(pipe).read_line(&mut line)?;

@@ -1,4 +1,5 @@
-use crate::{explain, init_thread, open_stream};
+use crate::system::{explain, init_thread, open_stream};
+use crate::{Limits, PlayerState};
 use anyhow::{anyhow, Context, Result};
 use image::RgbaImage;
 use shared::ScaleMode;
@@ -105,13 +106,6 @@ impl IMFMediaEngineNotify_Impl for Callback_Impl {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum PlayerState {
-    Loading,
-    Ready,
-    Failed(String),
-}
-
 /// A looping, muted video. One player can feed any number of outputs.
 pub struct Player {
     engine: IMFMediaEngineEx,
@@ -130,7 +124,7 @@ struct Scratch {
 impl Player {
     /// Starts loading `path`. With `gpu` frames are decoded and kept on that device;
     /// without it everything is decoded in software.
-    pub fn open(path: &Path, gpu: Option<Arc<D3d>>) -> Result<Self> {
+    pub fn open(path: &Path, gpu: Option<Arc<D3d>>, _limits: Limits) -> Result<Self> {
         init_thread()?;
         let stream = open_stream(path)?;
         let events = Arc::new(Events::default());

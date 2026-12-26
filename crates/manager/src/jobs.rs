@@ -22,6 +22,10 @@ pub enum Event {
     MediaFolder(PathBuf),
     CacheSize(u64),
     CacheCleared(u64),
+    UpdateChecked(Result<Option<catalog::Update>, String>),
+    /// Share of the file that has arrived, from 0 to 1.
+    UpdateProgress(f32),
+    UpdateDownloaded(Result<PathBuf, String>),
 }
 
 struct Import {
@@ -76,6 +80,43 @@ impl Jobs {
     pub fn fetch_catalog(&self, url: Url, release_base: Option<String>) {
         let (client, sender) = (self.client.clone(), self.sender.clone());
         self.runtime.spawn(async move { sender.send(Event::Catalog(client.fetch(&url, release_base.as_deref()).await)) });
+    }
+
+    pub fn check_update(&self, file: &'static str) {
+        let (client, sender) = (self.client.clone(), self.sender.clone());
+        self.runtime.spawn(async move {
+            let found = client.update(shared::APP_VERSION, file).await;
+            // A release may carry the same program again under a new number.
+            let found = match found {
+                Ok(Some(update)) => {
+                    let own = tokio::task::spawn_blocking(own_checksum).await.ok().flatten();
+                    Ok(Some(update).filter(|u| Some(&u.sha256) != own.as_ref()))
+                }
+                other => other.map_err(|e| crate::update::explain(&e)),
+            };
+            sender.send(Event::UpdateChecked(found));
+        });
+    }
+
+    /// Downloads and verifies the new program into `folder`.
+    pub fn download_update(&self, folder: PathBuf, update: catalog::Update) {
+        let (client, sender) = (self.client.clone(), self.sender.clone());
+        self.runtime.spawn(async move {
+            let name = crate::update::download_name(&update);
+            let target = folder.join(&name);
+            let mut meter = Meter::default();
+            let result = Download::new(&folder, &name, update.url, Some(update.sha256))
+                .run(&client, &CancellationToken::new(), |p| {
+                    if meter.update(p.done).is_some() {
+                        let total = p.total.unwrap_or(update.size).max(1);
+                        sender.send(Event::UpdateProgress((p.done as f32 / total as f32).min(1.0)));
+                    }
+                })
+                .await
+                .map_err(|e| crate::update::explain(&e))
+                .and_then(|part| make_program(&part, &target).map(|()| target).map_err(|e| explain(&e)));
+            sender.send(Event::UpdateDownloaded(result));
+        });
     }
 
     /// Fetches a preview clip into the cache.
@@ -205,8 +246,8 @@ impl Meter {
 
 fn explain(error: &std::io::Error) -> String {
     match error.raw_os_error() {
-        Some(112) => "The disk is full.".into(),
-        Some(5) => "Windows denied access to the folder.".into(),
+        Some(code) if code == if cfg!(windows) { 112 } else { 28 } => "The disk is full.".into(),
+        Some(code) if code == if cfg!(windows) { 5 } else { 13 } => "Access to the folder was denied.".into(),
         _ => error.to_string(),
     }
 }
@@ -286,4 +327,17 @@ fn finish(item: &Item, part: &Path, folder: &Path) -> Result<LibraryEntry, Strin
         favorite: false,
         added_at: now(),
     })
+}
+
+fn own_checksum() -> Option<String> {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    std::io::copy(&mut std::fs::File::open(crate::update::program().ok()?).ok()?, &mut hash).ok()?;
+    Some(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn make_program(part: &std::path::Path, target: &std::path::Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    std::fs::set_permissions(part, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+    std::fs::rename(part, target)
 }

@@ -58,16 +58,18 @@ fn scroll(ui: &mut Ui, id: &str, content: impl FnOnce(&mut Ui)) {
 
 /// Page title on the left, controls on the right.
 fn header(ui: &mut Ui, title: &str, detail: &str, controls: impl FnOnce(&mut Ui)) {
-    ui.horizontal(|ui| {
-        ui.set_max_width(ui.available_width() - PADDING);
-        ui.vertical(|ui| {
+    // The controls take their place first, so a long text is shortened instead of running under them.
+    let size = vec2(ui.available_width() - PADDING, if detail.is_empty() { 36.0 } else { 50.0 });
+    ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
+        ui.set_min_size(size);
+        controls(ui);
+        ui.with_layout(Layout::top_down(Align::Min), |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
-            ui.add(Label::new(RichText::new(title).font(heading()).color(TEXT)).extend());
+            ui.add(Label::new(RichText::new(title).font(heading()).color(TEXT)).truncate());
             if !detail.is_empty() {
-                ui.add(Label::new(RichText::new(detail).font(meta()).color(MUTED)).extend());
+                ui.add(Label::new(RichText::new(detail).font(meta()).color(MUTED)).truncate());
             }
         });
-        ui.with_layout(Layout::right_to_left(Align::Center), controls);
     });
     ui.add_space(12.0);
 }

@@ -1,5 +1,5 @@
 //! Protocol between the manager and the renderer: one JSON object per line over a
-//! local named pipe. The manager sends the complete desired state and the renderer
+//! local named pipe (a Unix socket on Linux). The manager sends the complete desired state and the renderer
 //! works out what changed, so a lost or repeated message can never leave them disagreeing.
 
 use crate::{BatteryMode, Content, MonitorInfo, PausePolicy, ScaleMode, DEFAULT_FPS};
@@ -10,10 +10,49 @@ use std::collections::BTreeMap;
 pub const MAX_MESSAGE: usize = 1024 * 1024;
 
 /// Pipe name, unique per Windows user.
+#[cfg(windows)]
 pub fn pipe_name() -> String {
     let user = std::env::var("USERNAME").unwrap_or_default();
     let user: String = user.chars().filter(|c| c.is_alphanumeric()).collect();
     format!(r"\\.\pipe\rusted-bg-renderer-{user}{}", crate::profile_suffix())
+}
+
+/// Socket path inside a folder only this user can enter.
+#[cfg(unix)]
+pub fn pipe_name() -> String {
+    runtime_dir().join(format!("rusted-bg-renderer{}.sock", crate::profile_suffix())).to_string_lossy().into_owned()
+}
+
+/// A private folder next to the settings. macOS empties `/tmp` of files that were not used for days.
+#[cfg(target_os = "macos")]
+pub fn runtime_dir() -> std::path::PathBuf {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from).filter(|h| h.is_absolute()) else {
+        return "/nonexistent".into();
+    };
+    let dir = home.join("Library/Application Support/Rusted BG/run");
+    let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir);
+    match std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)) {
+        Ok(()) => dir,
+        Err(_) => "/nonexistent".into(),
+    }
+}
+
+/// `$XDG_RUNTIME_DIR`, or a private folder in `/tmp` on systems without one.
+#[cfg(all(unix, not(target_os = "macos")))]
+pub fn runtime_dir() -> std::path::PathBuf {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+    if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).filter(|d| d.is_absolute() && d.is_dir()) {
+        return dir;
+    }
+    let user = std::fs::metadata("/proc/self").map(|m| m.uid()).unwrap_or(0);
+    let dir = std::path::PathBuf::from(format!("/tmp/rusted-bg-{user}"));
+    let _ = std::fs::DirBuilder::new().mode(0o700).create(&dir);
+    // Someone else could have created the folder first to listen in.
+    match std::fs::symlink_metadata(&dir) {
+        Ok(m) if m.is_dir() && m.uid() == user && m.mode() & 0o077 == 0 => dir,
+        _ => std::path::PathBuf::from("/nonexistent"),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

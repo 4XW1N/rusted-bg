@@ -19,6 +19,8 @@ pub fn profile_suffix() -> String {
 }
 
 pub const APP_NAME: &str = "Rusted BG";
+/// Name of the window and of the menu entry on Linux.
+pub const APP_ID: &str = "rusted-bg";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Assignment key that applies to every monitor without an assignment of its own.
@@ -164,7 +166,7 @@ impl BatteryMode {
 /// A connected display.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MonitorInfo {
-    /// Stable device path when Windows provides one, otherwise the GDI device name.
+    /// Stable device path or connector name, or the closest thing the system offers.
     pub id: String,
     pub name: String,
     pub x: i32,

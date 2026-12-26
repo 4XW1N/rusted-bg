@@ -33,7 +33,7 @@ fn thumbnails_report_size_and_duration() {
 
 fn plays(gpu: Option<std::sync::Arc<D3d>>) {
     let dir = tempfile::tempdir().unwrap();
-    let player = Player::open(&clip(dir.path()), gpu).unwrap();
+    let player = Player::open(&clip(dir.path()), gpu, Limits::default()).unwrap();
     let start = Instant::now();
     let mut frames = 0;
     // Longer than the clip, so this also covers looping.
@@ -65,7 +65,7 @@ fn garbage_is_reported_not_played() {
     let path = dir.path().join("broken.mp4");
     std::fs::write(&path, b"\0\0\0\x18ftypmp42 this is not a video").unwrap();
     assert!(video_thumbnail(&path, (64, 64)).is_err());
-    let player = Player::open(&path, None).unwrap();
+    let player = Player::open(&path, None, Limits::default()).unwrap();
     let start = Instant::now();
     while player.state() == PlayerState::Loading && start.elapsed() < Duration::from_secs(5) {
         std::thread::sleep(Duration::from_millis(10));

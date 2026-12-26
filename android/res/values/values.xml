@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">Rusted BG</string>
     <string name="about">Live wallpapers drawn by your phone, framed for tall screens.</string>
+    <string name="update_url" translatable="false">https://api.github.com/repos/4XW1N/rusted-bg/releases/latest</string>
     <color name="background">#101115</color>
     <style name="App" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/background</item>

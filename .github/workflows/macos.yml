@@ -1,0 +1,22 @@
+name: macOS
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.99.1 --profile minimal --target aarch64-apple-darwin,x86_64-apple-darwin && rustup default 1.99.1
+      - run: brew install meson ninja nasm pkg-config
+      - run: packaging/macos/build-app.sh target/macos
+      - run: RUSTED_BG_FFMPEG="$PWD/target/macos/Rusted BG.app/Contents/MacOS/ffmpeg" cargo test --workspace --locked
+      - run: packaging/macos/smoke-test.sh target/macos
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rusted-bg-macos
+          path: |
+            target/macos/Rusted_BG.dmg
+            target/macos/smoke

@@ -86,14 +86,15 @@ impl VideoPreview {
 fn play(shared: &Shared, path: &Path, ctx: &egui::Context) -> anyhow::Result<()> {
     media::init_thread()?;
     let mut hardware = D3d::new().ok();
-    let mut player = Player::open(path, hardware.clone())?;
+    let limits = media::Limits { width: 960, height: 540, fps: 30 };
+    let mut player = Player::open(path, hardware.clone(), limits)?;
     let mut playing = false;
     while !shared.stop.load(Ordering::Relaxed) {
         // A minimized window stops drawing, which leaves `wanted` behind.
         let wanted = shared.wanted.lock().unwrap().is_none_or(|t| t.elapsed() < Duration::from_millis(700));
         match player.state() {
             PlayerState::Failed(_) if hardware.take().is_some() => {
-                player = Player::open(path, None)?;
+                player = Player::open(path, None, limits)?;
                 playing = false;
             }
             PlayerState::Failed(e) => anyhow::bail!(e),

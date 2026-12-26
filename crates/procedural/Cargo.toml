@@ -14,9 +14,15 @@ wgpu.workspace = true
 bytemuck.workspace = true
 pollster.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+wgpu = { workspace = true, features = ["vulkan", "gles"] }
+
 [dev-dependencies]
 naga = { version = "30", features = ["wgsl-in", "glsl-out"] }
 media.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 webp = { version = "0.3", default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+wgpu = { workspace = true, features = ["metal"] }

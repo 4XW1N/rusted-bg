@@ -19,6 +19,12 @@ pub struct Editor {
 }
 
 impl Editor {
+    pub fn unsaved(&self) -> bool {
+        self.draft != self.saved
+    }
+}
+
+impl Editor {
     pub fn new(library: &Library) -> Self {
         let mut editor = Self {
             base: String::new(),

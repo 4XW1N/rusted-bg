@@ -4,15 +4,14 @@
 //! interface.
 
 use shared::ipc::{pipe_name, DesiredState, RendererStatus, Request, Response};
-use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::net::windows::named_pipe::ClientOptions;
 
 /// The renderer's own program up to version 0.1.
+#[cfg(windows)]
 const OLD_RENDERER: &str = "rusted-bg-renderer.exe";
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -72,7 +71,29 @@ impl Link {
 
 /// This program: started with one of `renderer::FLAGS` it is the renderer.
 pub fn renderer_path() -> PathBuf {
-    std::env::current_exe().unwrap_or_else(|_| "rusted-bg.exe".into())
+    #[cfg(windows)]
+    return std::env::current_exe().unwrap_or_else(|_| "rusted-bg.exe".into());
+    #[cfg(unix)]
+    platform::program_path().unwrap_or_else(|_| "rusted-bg".into())
+}
+
+fn renderer_command() -> std::process::Command {
+    let mut command = std::process::Command::new(renderer_path());
+    command.arg("--renderer");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        use std::process::Stdio;
+        // Its own process group: Ctrl+C in a terminal ends this window, not the wallpaper.
+        command.process_group(0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    }
+    command
 }
 
 enum Fault {
@@ -164,15 +185,20 @@ impl Worker {
     fn launch(&mut self, runtime: &tokio::runtime::Runtime, request: &Request) {
         self.publish(Phase::Starting, None);
         self.last_start = Some(Instant::now());
-        let path = renderer_path();
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let mut child = match std::process::Command::new(&path).arg("--renderer").creation_flags(CREATE_NO_WINDOW).spawn() {
+        let mut child = match renderer_command().spawn() {
             Ok(child) => child,
             Err(e) => {
-                log::error!("cannot start {}: {e}", path.display());
+                log::error!("cannot start {}: {e}", renderer_path().display());
                 return self.publish(Phase::Failed(format!("The wallpaper renderer could not be started: {e}")), None);
             }
         };
+        self.wait_for_start(runtime, request, &mut child);
+        // Unix keeps an ended process around until its parent has asked for the result.
+        #[cfg(unix)]
+        let _ = std::thread::Builder::new().name("renderer-exit".into()).stack_size(64 << 10).spawn(move || child.wait());
+    }
+
+    fn wait_for_start(&self, runtime: &tokio::runtime::Runtime, request: &Request, child: &mut std::process::Child) {
         let deadline = Instant::now() + Duration::from_secs(8);
         while Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(60));
@@ -216,6 +242,16 @@ impl Worker {
     }
 
     /// Ends a renderer that no longer answers, after checking that the process is ours.
+    #[cfg(unix)]
+    fn kill_hanging(&self) {
+        let Some(pid) = self.view.lock().unwrap().status.as_ref().map(|s| s.pid) else { return };
+        if matches!(self.phase(), Phase::Failed(_)) && pid != std::process::id() && platform::end_own_process(pid, &renderer::FLAGS) {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+
+    /// Ends a renderer that no longer answers, after checking that the process is ours.
+    #[cfg(windows)]
     fn kill_hanging(&self) {
         use windows::Win32::Foundation::CloseHandle;
         use windows::Win32::System::Threading::*;
@@ -241,22 +277,36 @@ impl Worker {
     }
 }
 
+#[cfg(unix)]
+async fn connect() -> Result<tokio::net::UnixStream, Fault> {
+    use std::io::ErrorKind::{ConnectionRefused, NotFound};
+    tokio::net::UnixStream::connect(pipe_name()).await.map_err(|e| match e.kind() {
+        // A renderer that was killed leaves its socket behind, which refuses connections.
+        NotFound | ConnectionRefused => Fault::NotRunning,
+        _ => Fault::Other(format!("Cannot reach the wallpaper renderer: {e}")),
+    })
+}
+
+#[cfg(windows)]
+async fn connect() -> Result<tokio::net::windows::named_pipe::NamedPipeClient, Fault> {
+    let mut attempts = 0;
+    loop {
+        match tokio::net::windows::named_pipe::ClientOptions::new().open(pipe_name()) {
+            Ok(pipe) => return Ok(pipe),
+            // ERROR_PIPE_BUSY: every instance is taken for a moment.
+            Err(e) if e.raw_os_error() == Some(231) && attempts < 40 => {
+                attempts += 1;
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(Fault::NotRunning),
+            Err(e) => return Err(Fault::Other(format!("Cannot reach the wallpaper renderer: {e}"))),
+        }
+    }
+}
+
 async fn call(request: &Request) -> Result<Response, Fault> {
     let exchange = async {
-        let mut attempts = 0;
-        let pipe = loop {
-            match ClientOptions::new().open(pipe_name()) {
-                Ok(pipe) => break pipe,
-                // ERROR_PIPE_BUSY: every instance is taken for a moment.
-                Err(e) if e.raw_os_error() == Some(231) && attempts < 40 => {
-                    attempts += 1;
-                    tokio::time::sleep(Duration::from_millis(25)).await;
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(Fault::NotRunning),
-                Err(e) => return Err(Fault::Other(format!("Cannot reach the wallpaper renderer: {e}"))),
-            }
-        };
-        let mut pipe = BufReader::new(pipe);
+        let mut pipe = BufReader::new(connect().await?);
         let mut line = serde_json::to_string(request).map_err(|e| Fault::Other(e.to_string()))?;
         line.push('\n');
         pipe.write_all(line.as_bytes()).await.map_err(|_| Fault::NotRunning)?;
