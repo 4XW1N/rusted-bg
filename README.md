@@ -1,8 +1,7 @@
 # Rusted BG
 
-Live wallpapers for Windows, Linux and Android. Videos, pictures and GPU-drawn scenes play behind
-the desktop icons, and a native window manages them. A macOS version is being tested. The desktop
-app is written in Rust.
+Live wallpapers for Windows, macOS, Linux and Android. Videos, pictures and GPU-drawn scenes play
+behind the desktop icons, and a native window manages them. The desktop app is written in Rust.
 
 - **Library** (start page): your own videos and pictures, the wallpapers you downloaded,
   six built-in procedural scenes, and your presets. Works offline.
@@ -12,6 +11,7 @@ app is written in Rust.
 
 **[Website](https://4xw1n.github.io/rusted-bg/)** |
 **[Windows](https://github.com/4XW1N/rusted-bg/releases/latest/download/rusted-bg.exe)** |
+**[macOS](https://github.com/4XW1N/rusted-bg/releases/latest/download/Rusted_BG.dmg)** |
 **[Linux](https://github.com/4XW1N/rusted-bg/releases/latest/download/Rusted_BG-x86_64.AppImage)** |
 **[Android](https://github.com/4XW1N/rusted-bg/releases/latest/download/rusted-bg.apk)** |
 **[All releases](https://github.com/4XW1N/rusted-bg/releases)**
@@ -62,7 +62,13 @@ The app finds later versions itself. Its source is in `android`.
 
 ### macOS
 
-Not in a release yet. The app and its updater are built and tested by the workflow in
+Download `Rusted_BG.dmg` from the latest release. It needs macOS 11 or newer. Open it and drag
+Rusted BG to Applications. The app is not notarized by Apple, so macOS blocks it the first time:
+open System Settings > Privacy & Security, scroll down and choose Open Anyway. The app finds later
+versions itself.
+
+The Mac version is new. It passes its tests on an Apple silicon Mac, but has not been tried on an
+Intel Mac or with several screens. The app and its updater are built and tested by the workflow in
 `.github/workflows/macos.yml`, which runs the scripts in `packaging/macos`.
 
 ## Build from source
