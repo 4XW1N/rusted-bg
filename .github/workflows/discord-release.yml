@@ -1,0 +1,139 @@
+name: Announce release on Discord
+
+on:
+  release:
+    types: [published]
+  # Manual run: posts the latest release as a sample, without pinging anyone.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: discord-release
+  cancel-in-progress: false
+
+jobs:
+  announce:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Post to Discord
+        shell: python
+        env:
+          APP_NAME: "Rusted BG"
+          EMBED_COLOR: "C27C0E"
+          PING_EVERYONE: "true" # change to "false" to stop the @everyone ping
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          import json, os, sys, time, urllib.error, urllib.request
+
+          env = os.environ
+          test = env["GITHUB_EVENT_NAME"] == "workflow_dispatch"
+          app = env["APP_NAME"]
+          hook = env.get("DISCORD_WEBHOOK_URL", "").strip()
+          if not hook:
+              sys.exit("The DISCORD_WEBHOOK_URL secret is missing. Add it under "
+                       "Settings > Secrets and variables > Actions.")
+          PAUSE = float(env.get("POLL_SECONDS", "30"))
+
+          def call(url, headers, body=None):
+              """Send a request, retrying rate limits and server errors."""
+              for attempt in range(5):
+                  wait = 2 ** attempt
+                  try:
+                      request = urllib.request.Request(url, data=body, headers=headers)
+                      with urllib.request.urlopen(request, timeout=30) as response:
+                          return json.loads(response.read() or b"null")
+                  except urllib.error.HTTPError as error:
+                      problem = f"HTTP {error.code}"
+                      if error.code != 429 and error.code < 500:
+                          sys.exit(f"Request refused: {problem}")
+                      try:
+                          wait = max(wait, float(error.headers.get("Retry-After") or 0))
+                      except ValueError:
+                          pass
+                  except (urllib.error.URLError, TimeoutError) as error:
+                      problem = type(error).__name__
+                  print(f"{problem}, retrying in {wait}s")
+                  time.sleep(min(wait, 120))
+              sys.exit(f"Gave up after 5 tries: {problem}")
+
+          def get_release(path):
+              return call(f"{env['GITHUB_API_URL']}/repos/{env['GITHUB_REPOSITORY']}/releases/{path}", {
+                  "Authorization": f"Bearer {env['GH_TOKEN']}",
+                  "Accept": "application/vnd.github+json",
+                  "User-Agent": "discord-release-announcer",
+              })
+
+          if test:
+              release = get_release("latest")
+          else:
+              with open(env["GITHUB_EVENT_PATH"], encoding="utf-8") as event:
+                  release_id = json.load(event)["release"]["id"]
+              # Wait until files are present and the list has stopped changing (10 minutes at most).
+              previous = None
+              for _ in range(20):
+                  release = get_release(release_id)
+                  files = sorted((a["name"], a["size"], a["state"]) for a in release["assets"])
+                  if files and files == previous and all(f[2] == "uploaded" for f in files):
+                      break
+                  previous = files
+                  time.sleep(PAUSE)
+
+          PLATFORMS = [
+              ("Windows", (".exe", ".msi", ".msix")),
+              ("Android", (".apk", ".aab")),
+              ("Linux", (".appimage", ".deb", ".rpm", ".flatpak")),
+              ("macOS", (".dmg", ".pkg")),
+          ]
+          SKIP = (".sha256", ".sha512", ".sig", ".asc", ".blockmap", ".json", ".yml", ".txt")
+
+          def platform(name):
+              return next((p for p, ends in PLATFORMS if name.lower().endswith(ends)), "Other")
+
+          assets = [a for a in release["assets"]
+                    if a["state"] == "uploaded" and not a["name"].lower().endswith(SKIP)]
+          order = [p for p, _ in PLATFORMS] + ["Other"]
+          assets.sort(key=lambda a: order.index(platform(a["name"])))
+
+          page = release["html_url"]
+          downloads = ""
+          for a in assets:
+              line = f"**{platform(a['name'])}:** [{a['name']}]({a['browser_download_url']})\n"
+              if len(downloads) + len(line) > 950:
+                  downloads += f"[More files]({page})"
+                  break
+              downloads += line
+
+          notes = (release.get("body") or "").replace("\r\n", "\n").strip() or "No patch notes."
+          if len(notes) > 3500:
+              notes = notes[:3500].rsplit("\n", 1)[0] + f"\n\n[Read more]({page})"
+
+          version = release["tag_name"]
+          ping = env["PING_EVERYONE"].lower() == "true" and not test
+          text = f"**{app} {version}** is out!"
+          if test:
+              text = "Test post: " + text
+          if ping:
+              text = "@everyone " + text
+
+          message = {
+              "content": text,
+              # Only the @everyone above can ping. Text in the patch notes never can.
+              "allowed_mentions": {"parse": ["everyone"] if ping else []},
+              "embeds": [{
+                  "title": (release.get("name") or f"{app} {version}")[:256],
+                  "url": page,
+                  "description": notes,
+                  "color": int(env["EMBED_COLOR"], 16),
+                  "fields": [{"name": "Download", "value": downloads or f"[Release page]({page})"}],
+              }],
+          }
+          call(hook + ("&" if "?" in hook else "?") + "wait=true", {
+              "Content-Type": "application/json",
+              "User-Agent": "DiscordBot (https://github.com, 1.0)",
+          }, json.dumps(message).encode())
+          print(f"Posted {app} {version} to Discord.")
